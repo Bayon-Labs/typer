@@ -17,7 +17,7 @@ It works in any app: Messenger, Telegram, Notes, browsers, and so on.
 
 > Typer is an early preview. Expect wrong suggestions sometimes. It learns from what you pick, so it gets better the more you use it.
 
-**Contents:** [Install](#install) ([macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [Android](#android-preview)) · [Use it](#use-it) · [Settings](#settings) · [Privacy](#privacy) · [Update](#update) · [Uninstall](#uninstall) · [Problems?](#problems) · [Development](#development)
+**Contents:** [Install](#install) ([macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [iPhone](#iphone-and-ipad) · [Android](#android)) · [Use it](#use-it) · [Settings](#settings) · [Privacy](#privacy) · [Update](#update) · [Uninstall](#uninstall) · [Problems?](#problems) · [Development](#development)
 
 ## Install
 
@@ -75,16 +75,15 @@ Ubuntu 22.04+ or Debian 12+ (64-bit Intel/AMD) with IBus, the default on GNOME. 
 2. Log out and back in (IBus only finds new input methods when it starts).
 3. Open **Settings → Keyboard → Input Sources → + → Khmer → Typer / សរសេរ**.
 
-### Android (preview)
+### iPhone and iPad
 
-Android 7.0 or newer. There is no Play Store listing yet: you install the app file yourself (sideload).
+iOS 17 or newer. Get **[Typer on the App Store](https://apps.apple.com/us/search?term=Typer%20Sing%20Khmer)**, open the **សរសេរ** app and follow its steps: **Settings → General → Keyboard → Keyboards → Add New Keyboard → Typer (សរសេរ)**. **Full Access** is optional (haptics and key clicks only). Then hold 🌐 while typing and pick **Typer (សរសេរ)**.
 
-1. Get **app-debug.apk**: open the latest successful run of the `ci` workflow on the [Actions page](https://github.com/Bayon-Labs/typer/actions/workflows/ci.yml), download the **typer-android-debug** artifact (sign in to GitHub first) and unzip it. Or build it yourself with `android/build.sh` (see `android/README.md`).
-2. Open the file on your phone. Android asks to allow installs from that app (your browser or file manager): allow it, then tap **Install**. The file is signed with a debug key, so Play Protect may warn about an unknown developer; only continue if you got the file from this repo.
-3. Open **សរសេរ (Typer)** from your apps and follow its two setup steps: **Open Settings** to turn on Typer (Android warns that any keyboard can collect what you type; Typer has no internet access and keeps everything on the phone), then **Choose keyboard** to pick Typer (សរសេរ).
-4. Try it in the app's test field: type `knhom` and tap **ខ្ញុំ**.
+### Android
 
-To update: preview builds are signed with a different debug key each time, so Android refuses to install one over another. Uninstall the old app first (long-press the icon, **Uninstall**), then install the new file; this also clears what Typer has learned on the phone.
+Android 7.0 or newer. Get **[Typer on Google Play](https://play.google.com/store/apps/details?id=com.bayonlabs.typer)**, open **សរសេរ (Typer)** and follow its two setup steps: **Open Settings** to turn on Typer (Android warns that any keyboard can collect what you type; Typer has no internet access and keeps everything on the phone), then **Choose keyboard** to pick Typer (សរសេរ). Try it in the app's test field: type `knhom` and tap **ខ្ញុំ**.
+
+Installed an old preview APK? Uninstall it first; Play can't install over it. A signed APK for sideloading is also attached to each [release](https://github.com/Bayon-Labs/typer/releases/latest).
 
 ## Use it
 
@@ -164,7 +163,7 @@ Delete that folder at any time to reset what Typer has learned.
 
 ## Update
 
-Download and run the installer again (on a Mac you can also run the Terminal commands from [install](#macos) again). What Typer has learned is kept. If it still behaves like the old version, switch to another input source and back, or log out and back in. On Windows, apps that were open during the update switch to the new version after a restart.
+Download and run the installer again (on a Mac you can also run the Terminal commands from [install](#macos) again). What Typer has learned is kept. If it still behaves like the old version, switch to another input source and back, or log out and back in. On Windows, apps that were open during the update switch to the new version after a restart. On iPhone and Android, the App Store and Google Play update Typer for you.
 
 ## Uninstall
 
@@ -176,6 +175,7 @@ Download and run the installer again (on a Mac you can also run the Terminal com
 
 - **Windows:** **Settings → Apps → Installed apps → Typer → Uninstall**.
 - **Linux:** `sudo apt remove typer`, and remove Typer from **Input Sources**.
+- **iPhone / Android:** delete the **សរសេរ** app; its keyboard goes with it.
 
 ## Problems?
 
