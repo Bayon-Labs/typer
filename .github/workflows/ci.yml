@@ -225,18 +225,6 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set CFBundleShortVersionString $v" macos/Info.plist
           /usr/libexec/PlistBuddy -c "Set CFBundleVersion ${{ github.run_number }}" macos/Info.plist
       - run: macos/build.sh dist
-      - name: iOS to TestFlight # signed in the cloud with the App Store Connect API key; skipped until the secrets exist
-        if: env.ASC_KEY_ID != ''
-        env:
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8_BASE64 }}
-        run: |
-          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-          brew install xcodegen
-          export ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"
-          echo "$ASC_KEY_P8" | base64 --decode > "$ASC_KEY_PATH"
-          VERSION="${GITHUB_REF_NAME#v}" BUILD="${{ github.run_number }}" sh ios/build.sh testflight
-          rm "$ASC_KEY_PATH"
       - uses: actions/download-artifact@v5
         with:
           name: windows-setup
@@ -252,3 +240,15 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" build/Typer.pkg build/Typer-macos.zip build/Typer-windows-setup.exe build/Typer-linux-amd64.deb build/Typer-android-v*.apk build/Typer-android-v*.aab --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: iOS to TestFlight # after the GitHub release, so a store rejection never blocks it; signed in the cloud with the App Store Connect API key; skipped until the secrets exist
+        if: env.ASC_KEY_ID != ''
+        env:
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          brew install xcodegen
+          export ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"
+          echo "$ASC_KEY_P8" | base64 --decode > "$ASC_KEY_PATH"
+          VERSION="${GITHUB_REF_NAME#v}" BUILD="${{ github.run_number }}" sh ios/build.sh testflight
+          rm "$ASC_KEY_PATH"
