@@ -147,7 +147,7 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var composer: Composer = {
         let userDir = try? FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).path
-        if userDir == nil { Logger(subsystem: "com.chhunly.typer.keyboard", category: "engine").error("no Application Support dir, Learning disabled") }
+        if userDir == nil { Logger(subsystem: "com.bayonlabs.typer.keyboard", category: "engine").error("no Application Support dir, Learning disabled") }
         let engine = Engine(dataDir: Bundle.main.resourcePath! + "/data", userDir: userDir)
         // load failure: an empty Suggester, the keyboard still types Latin
         let suggester: Suggester = engine.loaded ? engine : NoSuggestions()

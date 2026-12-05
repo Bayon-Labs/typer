@@ -2,6 +2,8 @@
 # ios/build.sh          build build/ios/Typer.xcframework (the Rust engine for device + simulator)
 # ios/build.sh device   ...then generate the Xcode project, build, and install on the connected iPhone
 # ios/build.sh ipa      ...then archive unsigned and zip build/ios/Typer.ipa (re-sign it with Sideloadly etc.)
+# ios/build.sh testflight  ...then archive signed and upload to TestFlight; needs ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID
+#                          (App Store Connect API key, Admin) and optional VERSION, BUILD
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -44,6 +46,29 @@ if [ "${1:-}" = ipa ]; then
     cp -R "$OUT/Typer.xcarchive/Products/Applications/Typer.app" "$OUT/ipa/Payload/"
     (cd "$OUT/ipa" && zip -qry ../Typer.ipa Payload)
     echo "built: $OUT/Typer.ipa"
+    exit 0
+fi
+if [ "${1:-}" = testflight ]; then
+    (cd ios && xcodegen generate --quiet)
+    AUTH="-allowProvisioningUpdates -authenticationKeyPath $ASC_KEY_PATH -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+    rm -rf "$OUT/Typer.xcarchive" "$OUT/export"
+    # shellcheck disable=SC2086 # AUTH is a list of flags
+    xcodebuild -project ios/Typer.xcodeproj -scheme Typer -configuration Release -destination 'generic/platform=iOS' \
+        -archivePath "$OUT/Typer.xcarchive" MARKETING_VERSION="${VERSION:-0.1}" CURRENT_PROJECT_VERSION="${BUILD:-1}" \
+        $AUTH archive -quiet
+    cat >"$OUT/export.plist" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>method</key><string>app-store-connect</string>
+<key>destination</key><string>upload</string>
+<key>signingStyle</key><string>automatic</string>
+</dict></plist>
+PL
+    # shellcheck disable=SC2086
+    xcodebuild -exportArchive -archivePath "$OUT/Typer.xcarchive" -exportOptionsPlist "$OUT/export.plist" \
+        -exportPath "$OUT/export" $AUTH
+    echo "uploaded to TestFlight: ${VERSION:-0.1} (${BUILD:-1})"
     exit 0
 fi
 [ "${1:-}" = device ] || exit 0

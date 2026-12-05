@@ -99,7 +99,7 @@ struct SetupView: View {
     @FocusState private var typing: Bool
     @AppStorage("khmer") private var khmer = true
     /// Shared with the Keyboard (settings only, same key as TyperCore's ClipSettings); on unless turned off.
-    @AppStorage("clipboardHistory", store: UserDefaults(suiteName: "group.com.chhunly.typer")) private var clipOn = true
+    @AppStorage("clipboardHistory", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var clipOn = true
     /// Khmer stacks vowels and subscripts above and below the line, so wrapped Khmer needs more air.
     private var lineGap: CGFloat { khmer ? 7 : 2 }
 
