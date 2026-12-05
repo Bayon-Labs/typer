@@ -7,7 +7,7 @@
   <version>@VERSION@</version>
   <author>Nel Sokchhunly</author>
   <license>Unknown</license>
-  <homepage>https://nel-sokchhunly.github.io/typer/</homepage>
+  <homepage>https://bayon-labs.github.io/typer/</homepage>
   <textdomain>ibus-typer</textdomain>
   <engines>
     <engine>

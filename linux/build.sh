@@ -54,7 +54,7 @@ Maintainer: Nel Sokchhunly <sokchhunlynel@gmail.com>
 Depends: ibus, libwebkit2gtk-4.1-0, libgtk-3-0
 Section: utils
 Priority: optional
-Homepage: https://nel-sokchhunly.github.io/typer/
+Homepage: https://bayon-labs.github.io/typer/
 Description: Typer: type Khmer in Latin letters (Sing Khmer)
  An IBus input method. Type "knhom tov sala rean" and pick the Khmer sentence.
  Spell however you chat; it learns from what you pick. Works offline.

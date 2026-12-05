@@ -2,7 +2,7 @@
 
 <img src="docs/img/social.png" alt="Typing nh jg tv sala rean in Notes; Typer suggests ខ្ញុំចង់ទៅសាលារៀន" width="480">
 
-**Illustrated install guide with screenshots: <https://nel-sokchhunly.github.io/typer/>**
+**Illustrated install guide with screenshots: <https://bayon-labs.github.io/typer/>**
 
 Typer lets you type Khmer the way you already chat in Latin letters (Sing Khmer):
 
@@ -25,14 +25,14 @@ It works in any app: Messenger, Telegram, Notes, browsers, and so on.
 
 **1. Download and install**
 
-Download **[Typer.pkg](https://github.com/Nel-sokchhunly/typer/releases/latest/download/Typer.pkg)**, double-click it in Downloads, and click through the installer.
+Download **[Typer.pkg](https://github.com/Bayon-Labs/typer/releases/latest/download/Typer.pkg)**, double-click it in Downloads, and click through the installer.
 
 > **macOS says it can't verify Typer?** Typer isn't signed with a paid Apple Developer certificate yet. Open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to Typer.pkg, then confirm. On macOS 13 or 14 you can also Control-click Typer.pkg and choose **Open**. Only do this if you got the file from this repo.
 
 **Or with Terminal:** open **Terminal** (press `⌘ Space`, type *Terminal*, press Enter), then paste these lines and press Enter:
 
 ```sh
-curl -fsSL -o /tmp/Typer-macos.zip https://github.com/Nel-sokchhunly/typer/releases/latest/download/Typer-macos.zip
+curl -fsSL -o /tmp/Typer-macos.zip https://github.com/Bayon-Labs/typer/releases/latest/download/Typer-macos.zip
 mkdir -p ~/Library/Input\ Methods
 rm -rf ~/Library/Input\ Methods/Typer.app
 ditto -x -k /tmp/Typer-macos.zip ~/Library/Input\ Methods/
@@ -40,7 +40,7 @@ xattr -dr com.apple.quarantine ~/Library/Input\ Methods/Typer.app
 echo "Typer installed"
 ```
 
-Got the zip from a friend or the [Releases page](https://github.com/Nel-sokchhunly/typer/releases) instead? Put it in Downloads and run:
+Got the zip from a friend or the [Releases page](https://github.com/Bayon-Labs/typer/releases) instead? Put it in Downloads and run:
 
 ```sh
 cd ~/Downloads
@@ -63,7 +63,7 @@ If Typer isn't in the list, **log out and log back in** (Apple menu → Log Out)
 
 ### Windows
 
-1. Download **[Typer-windows-setup.exe](https://github.com/Nel-sokchhunly/typer/releases/latest/download/Typer-windows-setup.exe)** and double-click it.
+1. Download **[Typer-windows-setup.exe](https://github.com/Bayon-Labs/typer/releases/latest/download/Typer-windows-setup.exe)** and double-click it.
 2. If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. Typer isn't signed with a paid certificate yet.
 3. Click **Install**, then **Finish**.
 
@@ -71,7 +71,7 @@ If Typer isn't in the list, **log out and log back in** (Apple menu → Log Out)
 
 Ubuntu 22.04+ or Debian 12+ (64-bit Intel/AMD) with IBus, the default on GNOME. Fcitx5 (common on KDE) isn't supported yet.
 
-1. Download **[Typer-linux-amd64.deb](https://github.com/Nel-sokchhunly/typer/releases/latest/download/Typer-linux-amd64.deb)** and open it to install, or run `sudo apt install ./Typer-linux-amd64.deb`.
+1. Download **[Typer-linux-amd64.deb](https://github.com/Bayon-Labs/typer/releases/latest/download/Typer-linux-amd64.deb)** and open it to install, or run `sudo apt install ./Typer-linux-amd64.deb`.
 2. Log out and back in (IBus only finds new input methods when it starts).
 3. Open **Settings → Keyboard → Input Sources → + → Khmer → Typer / សរសេរ**.
 
@@ -79,7 +79,7 @@ Ubuntu 22.04+ or Debian 12+ (64-bit Intel/AMD) with IBus, the default on GNOME. 
 
 Android 7.0 or newer. There is no Play Store listing yet: you install the app file yourself (sideload).
 
-1. Get **app-debug.apk**: open the latest successful run of the `ci` workflow on the [Actions page](https://github.com/Nel-sokchhunly/typer/actions/workflows/ci.yml), download the **typer-android-debug** artifact (sign in to GitHub first) and unzip it. Or build it yourself with `android/build.sh` (see `android/README.md`).
+1. Get **app-debug.apk**: open the latest successful run of the `ci` workflow on the [Actions page](https://github.com/Bayon-Labs/typer/actions/workflows/ci.yml), download the **typer-android-debug** artifact (sign in to GitHub first) and unzip it. Or build it yourself with `android/build.sh` (see `android/README.md`).
 2. Open the file on your phone. Android asks to allow installs from that app (your browser or file manager): allow it, then tap **Install**. The file is signed with a debug key, so Play Protect may warn about an unknown developer; only continue if you got the file from this repo.
 3. Open **សរសេរ (Typer)** from your apps and follow its two setup steps: **Open Settings** to turn on Typer (Android warns that any keyboard can collect what you type; Typer has no internet access and keeps everything on the phone), then **Choose keyboard** to pick Typer (សរសេរ).
 4. Try it in the app's test field: type `knhom` and tap **ខ្ញុំ**.
@@ -182,7 +182,7 @@ Download and run the installer again (on a Mac you can also run the Terminal com
 - **No suggestions appear:** make sure Typer is the selected input source (check the menu bar). You may be in English mode; tap `Ctrl` once.
 - **macOS: "Typer can't be opened" or nothing happens:** run the `xattr` line from [the macOS install](#macos) again, then log out and back in.
 - **macOS: old icon in the Globe switcher or menu bar:** run `killall -9 TextInputSwitcher TextInputMenuAgent` in Terminal (macOS restarts them), or log out and back in.
-- **Bad suggestion:** please report what you typed and what you expected at <https://github.com/Nel-sokchhunly/typer/issues>. These reports are how the engine improves.
+- **Bad suggestion:** please report what you typed and what you expected at <https://github.com/Bayon-Labs/typer/issues>. These reports are how the engine improves.
 
 ## Development
 
