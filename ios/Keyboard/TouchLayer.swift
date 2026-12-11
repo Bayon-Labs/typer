@@ -10,10 +10,15 @@ final class TouchLayer: UIView {
     var fire: (KeyAction) -> Void = { _ in }
     var pressedChanged: ([Key]) -> Void = { _ in }
     var panelChanged: (LongPressPanel?, Int) -> Void = { _, _ in }
+    var cursorModeStarted: () -> Void = {}
+    var cursorModeEnded: () -> Void = {}
+    var canTrackpad: () -> Bool = { false }  // false while a Phrase is being composed
+    var moveCursor: (_ clusters: Int, _ lines: Int) -> Void = { _, _ in }
 
     private var tracker = KeyTouches<ObjectIdentifier>()
     private var repeater: Task<Void, Never>?
     private var hold: (id: ObjectIdentifier, timer: DispatchWorkItem)?
+    private var pad: (id: ObjectIdentifier, pad: Trackpad, time: TimeInterval)?  // the space touch that became the trackpad
     private var panel: (id: ObjectIdentifier, panel: LongPressPanel, selected: Int)?
 
     override init(frame: CGRect) {
@@ -41,11 +46,12 @@ final class TouchLayer: UIView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
+            if pad != nil { continue }  // the trackpad owns the keyboard until its finger lifts
             closePanel(typing: true)  // like rollover: a new touch finishes the open panel
             hold?.timer.cancel(); hold = nil
             guard let k = key(t) else { continue }
             run(tracker.down(ObjectIdentifier(t), k))
-            if !k.longPress.isEmpty { startHold(t, k) }
+            if !k.longPress.isEmpty || k.action == .space && canTrackpad() { startHold(t, k) }
         }
         pressedChanged(tracker.pressed)
     }
@@ -55,6 +61,10 @@ final class TouchLayer: UIView {
             if let p = panel, p.id == ObjectIdentifier(t) {
                 let i = p.panel.index(at: t.location(in: self).x)
                 if i != p.selected { panel?.selected = i; panelChanged(p.panel, i) }
+            } else if var d = pad, d.id == ObjectIdentifier(t) {
+                let m = d.pad.move(to: t.location(in: self), dt: t.timestamp - d.time)
+                pad = (d.id, d.pad, t.timestamp)
+                if m.dx != 0 || m.dy != 0 { moveCursor(m.dx, m.dy) }
             } else if let k = key(t) { run(tracker.move(ObjectIdentifier(t), k)) }
         }
         pressedChanged(tracker.pressed)
@@ -62,7 +72,7 @@ final class TouchLayer: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
-            endHold(t)
+            endHold(t); if pad?.id == ObjectIdentifier(t) { endPad(); continue }
             if panel?.id == ObjectIdentifier(t) { closePanel(typing: true) }
             else if let k = key(t) { run(tracker.up(ObjectIdentifier(t), k)) } else { run(tracker.cancel(ObjectIdentifier(t))) }
         }
@@ -71,7 +81,7 @@ final class TouchLayer: UIView {
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
-            endHold(t)
+            endHold(t); if pad?.id == ObjectIdentifier(t) { endPad(); continue }
             if panel?.id == ObjectIdentifier(t) { closePanel(typing: false) }
             run(tracker.cancel(ObjectIdentifier(t)))
         }
@@ -80,7 +90,7 @@ final class TouchLayer: UIView {
 
     private func reset() {
         repeater?.cancel()
-        hold?.timer.cancel(); hold = nil
+        hold?.timer.cancel(); hold = nil; endPad()
         tracker = KeyTouches()
         closePanel(typing: false)
         pressedChanged([])
@@ -94,6 +104,14 @@ final class TouchLayer: UIView {
             guard let self, let t, hold?.id == id,
                   key.rect.insetBy(dx: -12, dy: -12).contains(t.location(in: self)) else { return }
             hold = nil
+            if key.action == .space {
+                guard canTrackpad() else { return }
+                pad = (id, Trackpad(at: t.location(in: self)), t.timestamp)
+                _ = tracker.cancel(id)  // release inserts no space
+                cursorModeStarted()
+                pressedChanged(tracker.pressed)
+                return
+            }
             _ = tracker.cancel(id)
             let p = LongPressPanel(key: key, width: bounds.width)
             panel = (id, p, 0)
@@ -102,7 +120,13 @@ final class TouchLayer: UIView {
             panelChanged(p, 0)
         }
         hold = (id, timer)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: timer)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (key.action == .space ? Trackpad.holdTime : 0.3), execute: timer)
+    }
+
+    private func endPad() {
+        guard pad != nil else { return }
+        pad = nil
+        cursorModeEnded()
     }
 
     private func endHold(_ t: UITouch) {

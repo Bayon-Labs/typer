@@ -18,6 +18,7 @@ final class ProxyAdapter: TextProxy {
 /// Composer state the SwiftUI view shows; bumped after every event.
 final class KeyboardModel: ObservableObject {
     @Published var typed = ""
+    @Published var trackpad = false  // holding space: the keys go blank and the finger moves the caret
     @Published var suggestions: [String] = []
     /// English mode: the word before the caret, then up to two iOS completions or fixes for it; empty hides them.
     @Published var englishWords: [String] = []
@@ -54,6 +55,24 @@ final class KeyboardModel: ObservableObject {
     @Published var layoutForced = false  // password, email, number: Sing only
     @Published var canToggle = true
     @Published var returnLabel = "return"
+    /// The coach mark showing now (see Tip); done ones never come back. The App's language setting is not readable here: Khmer.
+    @Published var tip: Tip? { didSet { if (tip == nil) != (oldValue == nil) { tipShownChanged?() } } }
+    var tipShownChanged: (() -> Void)?
+    /// A showing tip gets its own strip on top: the keyboard grows by it, so the bubble never covers a key.
+    static let tipStrip: CGFloat = 44
+    var tipInset: CGFloat { tip == nil ? 0 : Self.tipStrip }
+    private var tipsDone = Tip.loadDone()
+    // the app's language, readable only with Full Access; Khmer otherwise
+    let tipKhmer = UserDefaults(suiteName: "group.com.bayonlabs.typer")?.object(forKey: "khmer") as? Bool ?? true
+    func tipDone(_ t: Tip) {
+        guard tipsDone.insert(t).inserted else { return }
+        t.markDone()
+        if tip == t { tip = nil }
+    }
+    func updateTip(_ c: Tip.Context) {
+        let next = Tip.current(done: tipsDone, c)
+        if next != tip { tip = next }
+    }
     @Published var returnProminent = false
     var autoCap = AutoCap.Kind.sentences
     /// The user set shift by hand since the last key; auto-cap leaves it alone until a key is typed.
@@ -99,7 +118,7 @@ final class KeyboardModel: ObservableObject {
     }
 
     /// The Khmer layout's letters take one row more; the Emoji panel (and its search) always has that height.
-    var height: CGFloat { showEmoji || layout == .khmer && page == .letters ? KeyLayout.khmerHeight : KeyLayout.height }
+    var height: CGFloat { (showEmoji || layout == .khmer && page == .letters ? KeyLayout.khmerHeight : KeyLayout.height) + tipInset }
 
     /// The bar's rightmost slot: abc keeps the Latin while composing; idle, it switches layouts.
     var slotLabel: String { typed.isEmpty && layout == .sing ? "កខគ" : "abc" }
@@ -132,7 +151,7 @@ private final class ClickInputView: UIInputView, UIInputViewAudioFeedback {
 }
 
 final class KeyboardViewController: UIInputViewController {
-    private let haptic = UIImpactFeedbackGenerator(style: .light)
+    private let haptic = UIImpactFeedbackGenerator(style: .light)  // at half intensity: as soft as Apple's keyboard
     private let model = KeyboardModel()
     private var lexicon: [String] = []  // iOS's extra words for keyboards: contact names, text replacements
     private var wordsAllowed = false  // English word suggestions: plain text fields that allow autocorrection
@@ -144,14 +163,20 @@ final class KeyboardViewController: UIInputViewController {
     /// The Companion app's Clipboard history switch; readable only with Full Access.
     private var clipboardOn: Bool { hasFullAccess && ClipSettings.isOn(UserDefaults(suiteName: ClipSettings.group)) }
     private var heightConstraint: NSLayoutConstraint!
+    private var contentTop: NSLayoutConstraint!  // the keys sit under the tip strip while a tip shows
+    private static var sharedEngine: Engine?
+    private static let engineQueue = Scheduler.background()  // the shared engine is not thread-safe: one queue for every controller
     private lazy var composer: Composer = {
         let userDir = try? FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).path
         if userDir == nil { Logger(subsystem: "com.bayonlabs.typer.keyboard", category: "engine").error("no Application Support dir, Learning disabled") }
-        let engine = Engine(dataDir: Bundle.main.resourcePath! + "/data", userDir: userDir)
+        // one engine per process: iOS makes a new controller each time the keyboard shows, and a second copy of the
+        // data (~20 MB) while an old controller lingers gets the extension killed for memory in long sessions
+        let engine = Self.sharedEngine ?? Engine(dataDir: Bundle.main.resourcePath! + "/data", userDir: userDir)
+        Self.sharedEngine = engine
         // load failure: an empty Suggester, the keyboard still types Latin
         let suggester: Suggester = engine.loaded ? engine : NoSuggestions()
-        let c = Composer(engine: suggester, proxy: ProxyAdapter { [unowned self] in textDocumentProxy },
+        let c = Composer(engine: suggester, proxy: ProxyAdapter { [unowned self] in textDocumentProxy }, scheduler: Self.engineQueue,
                          layout: UserDefaults.standard.string(forKey: "layout").flatMap(Composer.Layout.init) ?? .sing)
         c.onSuggestions = { [unowned self] in model.suggestions = composer.suggestions }  // results arrive after the key
         return c
@@ -167,9 +192,16 @@ final class KeyboardViewController: UIInputViewController {
     override func loadView() { view = ClickInputView(frame: .zero, inputViewStyle: .keyboard) }
 
     /// Key touch-down feedback. Both need Full Access; without it we stay silent.
+    /// The app's haptic setting (0 off ... 3 strong; medium is Apple's own softness), read as the keyboard appears.
+    private var hapticIntensity: CGFloat = 0.5
+    private func readHaptic() {
+        let level = UserDefaults(suiteName: "group.com.bayonlabs.typer")?.object(forKey: "haptic") as? Int ?? 2
+        hapticIntensity = [0, 0.3, 0.5, 0.9][min(max(level, 0), 3)]
+    }
+
     private func keyFeedback() {
         guard hasFullAccess else { return }
-        haptic.impactOccurred()
+        if hapticIntensity > 0 { haptic.impactOccurred(intensity: hapticIntensity) }
         UIDevice.current.playInputClick()
     }
 
@@ -178,7 +210,7 @@ final class KeyboardViewController: UIInputViewController {
         let hosting = UIHostingController(
             rootView: KeyboardView(
                 model: model,
-                onCandidate: { [unowned self] in handle(composer.candidateTapped($0)) },
+                onCandidate: { [unowned self] in model.tipDone(.pick); handle(composer.candidateTapped($0)) },
                 onLatin: { [unowned self] in handle(composer.rawLatin()) },
                 onEnglishWord: { [unowned self] in englishWordTapped($0) },
                 onSlot: { [unowned self] in slotTapped() },
@@ -198,6 +230,7 @@ final class KeyboardViewController: UIInputViewController {
                 onDelete: { [unowned self] in keyFeedback(); textDocumentProxy.deleteBackward() }))  // a grapheme, ZWJ emoji included
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
         hosting.view.backgroundColor = .clear
+        hosting.view.clipsToBounds = true  // nothing left drawn outside when the height shrinks (Khmer layout -> Latin)
         hosting.view.isMultipleTouchEnabled = true
         addChild(hosting)
         view.addSubview(hosting.view)
@@ -205,7 +238,6 @@ final class KeyboardViewController: UIInputViewController {
         NSLayoutConstraint.activate([
             hosting.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hosting.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hosting.view.topAnchor.constraint(equalTo: view.topAnchor),
             hosting.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         let layer = TouchLayer()
@@ -214,15 +246,48 @@ final class KeyboardViewController: UIInputViewController {
         layer.press = { [unowned self] in keyFeedback() }
         layer.fire = { [unowned self] in fire($0) }
         layer.pressedChanged = { [unowned self] in if model.pressed != $0 { model.pressed = $0 } }
+        layer.canTrackpad = { [unowned self] in composer.typed.isEmpty }
+        layer.cursorModeStarted = { [unowned self] in
+            keyFeedback()
+            withAnimation(.easeInOut(duration: 0.15)) { model.trackpad = true }
+        }
+        layer.cursorModeEnded = { [unowned self] in withAnimation(.easeInOut(duration: 0.15)) { model.trackpad = false } }
+        layer.moveCursor = { [unowned self] in
+            let t = textDocumentProxy
+            // lines first, then clusters; the proxy's context lags a move, so a fast mixed sweep is approximate
+            let v = $1 == 0 ? 0 : lineOffset(before: t.documentContextBeforeInput, after: t.documentContextAfterInput, lines: $1,
+                                             wrap: wrapEstimate(t.documentContextBeforeInput))
+            let h = cursorOffset(before: t.documentContextBeforeInput, after: t.documentContextAfterInput, clusters: $0)
+            if v + h != 0 { t.adjustTextPosition(byCharacterOffset: v + h) }
+        }
         layer.panelChanged = { [unowned self] in model.panel = $0; model.panelSelected = $1 }
         view.addSubview(layer)
         NSLayoutConstraint.activate([
             layer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             layer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            layer.topAnchor.constraint(equalTo: view.topAnchor),
+            layer.topAnchor.constraint(equalTo: hosting.view.topAnchor),
             layer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         requestSupplementaryLexicon { [weak self] lex in self?.lexicon = lex.entries.map(\.documentText) }
+        contentTop = hosting.view.topAnchor.constraint(equalTo: view.topAnchor, constant: model.tipInset)
+        contentTop.isActive = true
+        let strip = UIHostingController(rootView: TipStrip(model: model))
+        strip.view.translatesAutoresizingMaskIntoConstraints = false
+        strip.view.backgroundColor = .clear
+        strip.view.isUserInteractionEnabled = false  // draws only
+        addChild(strip)
+        view.addSubview(strip.view)
+        strip.didMove(toParent: self)
+        NSLayoutConstraint.activate([
+            strip.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            strip.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            strip.view.topAnchor.constraint(equalTo: view.topAnchor),
+            strip.view.heightAnchor.constraint(equalToConstant: KeyboardModel.tipStrip),
+        ])
+        model.tipShownChanged = { [unowned self] in
+            contentTop.constant = model.tipInset
+            heightConstraint.constant = model.height
+        }
         heightConstraint = view.heightAnchor.constraint(equalToConstant: model.height)
         heightConstraint.priority = UILayoutPriority(999)
         heightConstraint.isActive = true
@@ -235,10 +300,25 @@ final class KeyboardViewController: UIInputViewController {
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
     }
 
+    /// About how many clusters fit on one visual line of the host's field, which a keyboard can't see: the screen width over
+    /// a typical glyph width (Khmer clusters run wider than Latin letters), less a margin for the field's insets.
+    /// ponytail: a guess; up/down in wrapped text lands near, not exactly on, the column above.
+    private func wrapEstimate(_ before: String?) -> Int {
+        let khmer = (before ?? "").suffix(40).unicodeScalars.contains { (0x1780...0x17FF).contains($0.value) }
+        return max(10, Int(view.bounds.width * 0.85 / (khmer ? 14 : 8.5)))
+    }
+
+    /// iOS can drop a height change made while the keyboard was resizing or off screen: re-assert it on every layout.
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        if heightConstraint != nil, heightConstraint.constant != model.height { heightConstraint.constant = model.height }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model.needsGlobe = needsInputModeSwitchKey
         if hasFullAccess { haptic.prepare() }
+        readHaptic()
         traitsChanged()
         noticeCopy()
         refresh()
@@ -443,6 +523,7 @@ final class KeyboardViewController: UIInputViewController {
         if composer.switchLayout() {
             UserDefaults.standard.set(composer.chosen.rawValue, forKey: "layout")
             model.page = .letters; model.shift = .off
+            model.tipDone(.layout)
         }
         refresh(afterKey: true)
     }
@@ -450,6 +531,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Switching mode never turns shift on: the keys stay as they are until the next letter.
     private func modeTapped() {
         _ = composer.toggleMode()
+        model.tipDone(.mode)
         if model.shift == .once { model.shift = .off }
         model.shiftChosen = true
         refresh()
@@ -479,6 +561,8 @@ final class KeyboardViewController: UIInputViewController {
                 && AutoCap.shouldShift(before: before, kind: model.autoCap, khmerMode: !english) ? .once : .off
         }
         model.slotChecked()
+        let idle = !model.showEmoji && !model.emojiSearching && !model.showClipboard && !model.showAll && model.page == .letters
+        model.updateTip(Tip.Context(idle: idle, composing: !composer.typed.isEmpty, suggestions: composer.suggestions.count, sing: composer.layout == .sing))
         heightConstraint.constant = model.height
     }
 }

@@ -44,7 +44,7 @@ struct KeyboardView: View {
                     } else if !model.typed.isEmpty {
                         candidateBar.padding(.horizontal, margin).padding(.top, KeyLayout.barTop)
                     } else if !model.englishWords.isEmpty {
-                        englishBar.padding(.horizontal, margin).padding(.top, KeyLayout.barTop)
+                        englishBar.padding(.horizontal, margin).padding(.top, KeyLayout.barTop).opacity(model.trackpad ? 0 : 1)
                     }
                     if model.showClipboard { clipboardPanel.padding(.horizontal, margin).offset(y: KeyLayout.rowsTop) }
                     let keys = model.keys(width: geo.size.width)
@@ -56,12 +56,37 @@ struct KeyboardView: View {
                         ForEach(keys.filter(isPreviewed), id: \.action) { key in preview(key) }
                         if let p = model.panel { longPressPanel(p) }
                     }
+                    .id("\(model.layout)\(model.page)")  // a new grid per layout and page: a user saw the Khmer grid left behind the Latin one
                     .allowsHitTesting(false)
                 }
             }
+            .overlay(alignment: .topLeading) { tipOverlay(keys: model.keys(width: geo.size.width), width: geo.size.width) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
         }
         .ignoresSafeArea()
+    }
+
+    // MARK: coach mark
+
+    /// The yellow ring on what `model.tip` points at; its bubble is in TipStrip, above the keyboard's own top.
+    @ViewBuilder private func tipOverlay(keys: [Key], width: CGFloat) -> some View {
+        if let tip = model.tip, let target = Self.tipTarget(tip, keys: keys, width: width) {
+            RoundedRectangle(cornerRadius: 8).stroke(KeyStyle.mode.background, lineWidth: 2)
+                .frame(width: target.width, height: target.height).offset(x: target.minX, y: target.minY)
+                .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
+
+    static func tipTarget(_ tip: Tip, keys: [Key], width: CGFloat) -> CGRect? {
+        let margin = KeyLayout.margin, barY = KeyLayout.barTop + 2, slot = KeyLayout.slotWidth, countX = width - margin - 2 * slot - 6
+        switch tip {
+        case .pick: return CGRect(x: margin, y: barY, width: countX - 6 - margin, height: 36)
+        case .list: return CGRect(x: countX, y: barY, width: slot, height: 36)
+        case .layout: return keys.first { $0.action == .slot }?.rect
+        case .mode: return keys.first { $0.action == .mode }?.rect
+        }
     }
 
     // MARK: keys
@@ -70,9 +95,9 @@ struct KeyboardView: View {
 
     private func look(_ a: KeyAction) -> Look {
         switch a {
-        // iOS draws ◌ under a bare combining mark itself. Khmer keys (12 a row): 20 pt, as Apple's Khmer keyboard.
-        case .char(let c): return Look(text: c, style: .letter, fontSize: model.layout == .khmer && model.page == .letters ? 20 : 22)
-        case .punct(let p): return Look(text: p, fontSize: 20)
+        // iOS draws ◌ under a bare combining mark itself. Khmer keys (12 a row) a bit smaller; text shrinks to fit.
+        case .char(let c): return Look(text: c, style: .letter, fontSize: model.layout == .khmer && model.page == .letters ? 24 : 26)
+        case .punct(let p): return Look(text: p, fontSize: 23)
         case .shift:
             return Look(image: model.shift == .lock ? "capslock.fill" : model.shift == .once ? "shift.fill" : "shift",
                         style: model.shift == .off ? .function : .letter)
@@ -121,9 +146,11 @@ struct KeyboardView: View {
             }
             else { Color.clear }  // a blank key (space) still needs a view to draw its background on
         }
+        .opacity(model.trackpad ? 0 : 1)  // the trackpad blanks the labels, not the key shapes
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(isPressed(key) && !previewed ? pressedBackground : bar ? Color.clear : l.style.background)
         .cornerRadius(5)
+        .opacity(model.trackpad ? 0.6 : 1)
         .overlay {  // the Fresh clip reads like an iOS QuickType suggestion: plain text between thin dividers
             if bar {
                 HStack { divider; Spacer(); divider }
@@ -192,7 +219,7 @@ struct KeyboardView: View {
                 barButton(HStack(spacing: 3) {  // how many Suggestions the panel holds
                     Text("\(model.suggestions.count)").font(.system(size: 16, weight: .semibold))
                     Image(systemName: model.showAll ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .bold))
-                }) { model.showAll.toggle() }
+                }) { model.showAll.toggle(); if model.showAll { model.tipDone(.list) } }
                 slot  // abc: keep the Latin
             }
         }
@@ -362,5 +389,40 @@ extension View {
             .gesture(DragGesture(minimumDistance: 0).onEnded { v in
                 if abs(v.translation.width) < 30 && abs(v.translation.height) < 30 { action() }
             })
+    }
+}
+
+/// The bubble's small arrow, pointing down.
+private struct TipCaret: View {
+    var body: some View {
+        Path { p in p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 12, y: 0)); p.addLine(to: CGPoint(x: 6, y: 6)); p.closeSubpath() }
+            .fill(KeyStyle.mode.background).frame(width: 12, height: 6)
+    }
+}
+
+/// The strip a showing tip adds on top of the keyboard: the bubble, its arrow down at the ringed target. Covers no key.
+struct TipStrip: View {
+    @ObservedObject var model: KeyboardModel
+    @State private var bubbleWidth: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            if let tip = model.tip, let target = KeyboardView.tipTarget(tip, keys: model.keys(width: width), width: width) {
+                let x = min(max(target.midX - bubbleWidth / 2, 8), width - bubbleWidth - 8)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tip.text(khmer: model.tipKhmer)).font(.system(size: 14)).foregroundColor(KeyStyle.mode.foreground)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .padding(.horizontal, 12).frame(height: 32)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(KeyStyle.mode.background))
+                        .background(GeometryReader { g in Color.clear.onAppear { bubbleWidth = g.size.width }
+                            .onChange(of: g.size.width) { bubbleWidth = $1 } })
+                    TipCaret().offset(x: min(max(target.midX - x - 6, 10), max(bubbleWidth - 22, 10)))
+                }
+                .frame(maxWidth: width - 16, alignment: .leading)
+                .offset(x: x, y: 6)
+                .transition(.opacity)
+            }
+        }
     }
 }

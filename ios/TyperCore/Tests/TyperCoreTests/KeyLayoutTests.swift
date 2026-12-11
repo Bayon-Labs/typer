@@ -271,4 +271,37 @@ extension KeyLayoutTests {
         let empty = KeyLayout.keys(width: w, page: .letters, upper: false, globe: true, bar: [], clipboard: true, fresh: true)
         XCTAssertFalse(empty.contains { $0.action == .fresh })
     }
+
+    func testTrackpadStepsPerClusterAndLineCarryingRemainders() {
+        var t = Trackpad(at: CGPoint(x: 100, y: 100))
+        XCTAssertEqual(t.move(to: CGPoint(x: 100 + Trackpad.stepX * 2.5, y: 100 + Trackpad.stepY * 1.5)).dx, 2)
+        let m = t.move(to: CGPoint(x: 100 + Trackpad.stepX * 3, y: 100 + Trackpad.stepY * 2))
+        XCTAssertEqual(m.dx, 1); XCTAssertEqual(m.dy, 1)  // remainders carried
+        let b = t.move(to: CGPoint(x: 100 - Trackpad.stepX * 3, y: 100 - Trackpad.stepY * 2))
+        XCTAssertEqual(b.dx, -6); XCTAssertEqual(b.dy, -4)
+    }
+
+    func testTrackpadAcceleratesWithSpeed() {
+        var slow = Trackpad(at: .zero), fast = Trackpad(at: .zero)
+        XCTAssertEqual(slow.move(to: CGPoint(x: 70, y: 0), dt: 1).dx, 10)
+        XCTAssertEqual(fast.move(to: CGPoint(x: 70, y: 0), dt: 0.05).dx, 20)
+    }
+
+    func testLineOffsetKeepsColumnAndClampsAtContextEdges() {
+        XCTAssertEqual(lineOffset(before: "abc\nde", after: "f\nxy", lines: -1), -4)   // col 2 -> "ab|c" start 0 + 2
+        XCTAssertEqual(lineOffset(before: "abcd\nef", after: "", lines: -1), -5)        // col 2 of "abcd"
+        XCTAssertEqual(lineOffset(before: "ab\ncdef", after: "", lines: -1), -5)        // col 4 clamps to 2
+        XCTAssertEqual(lineOffset(before: "abc", after: "", lines: -1), -3)             // no newline: start of text
+        XCTAssertEqual(lineOffset(before: "ab", after: "c\nxyz", lines: 1), 4)          // col 2 -> "xy"
+        XCTAssertEqual(lineOffset(before: "abcd", after: "\nx", lines: 1), 2)           // clamps to the short line's end
+        XCTAssertEqual(lineOffset(before: "a", after: "bc", lines: 1), 2)               // no newline: end of text
+        XCTAssertEqual(lineOffset(before: nil, after: nil, lines: 1), 0)
+        // wrapped: a hard line of 10 clusters taken to wrap every 4
+        XCTAssertEqual(lineOffset(before: "abcdef", after: "ghij", lines: -1, wrap: 4), -4)    // row 1 col 2 -> row 0 col 2
+        XCTAssertEqual(lineOffset(before: "ab", after: "cdefghij", lines: 1, wrap: 4), 4)      // row 0 -> row 1
+        XCTAssertEqual(lineOffset(before: "abcdefghi", after: "j", lines: 1, wrap: 4), 1)      // last row: end of text
+        XCTAssertEqual(lineOffset(before: "ab", after: "cdefg\nxy", lines: 1, wrap: 4), 4)     // row 1 of "abcdefg" ends at 7: col 2 -> 6
+        XCTAssertEqual(lineOffset(before: "abcdefg\nx", after: "", lines: -1, wrap: 4), -4)    // col 1 -> last row of the line above (4+1)
+        XCTAssertEqual(lineOffset(before: "ខ្ញុំទៅ", after: "", lines: -1, wrap: 1), -"ទៅ".utf16.count)  // a coeng stack is one cluster
+    }
 }
