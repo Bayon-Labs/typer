@@ -7,8 +7,10 @@
 សុីង=sing
 គូដណ្ដឹង=kudondeng,kudongdueng
 ជាគូជីវិត=jkj,jea ku jivit
-ហើយ=hx
+ហើយ=hx,ai
 អ្នក=peak,pheak,nak
 នាក់=nak
 អេម=em
 កំពុង=pg
+ហា=hea
+ហ៊ា=hea

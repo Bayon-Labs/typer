@@ -200,3 +200,29 @@ public struct KeyTouches<ID: Hashable> {
         return h.repeating ? [.stopRepeat] : []
     }
 }
+
+/// The space-bar trackpad (hold space while not composing): the finger moves the caret freely, like Apple's keyboard.
+/// `move(to:)` turns finger travel into whole clusters (horizontal) and lines (vertical), carrying the remainder.
+/// Faster horizontal travel moves more clusters per pt, up to 2x.
+public struct Trackpad {
+    public static let stepX: CGFloat = 7    // pt per cluster
+    public static let stepY: CGFloat = 22   // pt per line
+    public static let holdTime = 0.35       // s on space before the trackpad starts
+    private var last: CGPoint
+    private var remX: CGFloat = 0
+    private var remY: CGFloat = 0
+    public init(at p: CGPoint) { last = p }
+
+    /// `dt` is the seconds since the last move; 0 = no acceleration.
+    public mutating func move(to p: CGPoint, dt: TimeInterval = 0) -> (dx: Int, dy: Int) {
+        let mx = p.x - last.x
+        let speed = dt > 0 ? abs(mx) / CGFloat(dt) : 0  // pt/s: 150 and under is a crawl, 750 and over is 2x
+        let gain = 1 + min(1, max(0, (speed - 150) / 600))
+        remX += mx * gain / Self.stepX
+        remY += (p.y - last.y) / Self.stepY
+        last = p
+        let dx = Int(remX.rounded(.towardZero)), dy = Int(remY.rounded(.towardZero))
+        remX -= CGFloat(dx); remY -= CGFloat(dy)
+        return (dx, dy)
+    }
+}

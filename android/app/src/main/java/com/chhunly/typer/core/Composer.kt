@@ -127,7 +127,7 @@ class Composer(
         val starting = !isComposing
         val ascii = c.code < 128
         when {
-            ascii && (c.isLetter() || c == '\'') -> insert(c)
+            ascii && (c.isLetter() || c == '\'' || c in '0'..'9') -> insert(c)  // a digit starts a Phrase too: 100 -> ១០០, មួយរយ
             c == ' ' && isComposing -> {  // space separates words, never commits
                 if (caret > 0 && typed[caret - 1] != ' ' && typed.getOrNull(caret) != ' ') insert(c)
             }

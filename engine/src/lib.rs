@@ -517,6 +517,9 @@ impl Engine {
 
     /// Top `k` Khmer renderings of a space-separated romanized phrase.
     pub fn suggest(&self, input: &str, k: usize) -> Vec<Suggestion> {
+        if let Some(forms) = number_forms(input.trim()) {
+            return forms.into_iter().take(k).map(|text| Suggestion { words: vec![text.clone()], text }).collect();
+        }
         let toks: Vec<&str> = tokens(input).into_iter().flat_map(|t| self.halves(t)).collect();
         let n = toks.len();
         let english_on = self.setting("english"); // before the memo: a change drops it
@@ -625,6 +628,47 @@ impl Engine {
     }
 }
 
+/// A whole-input number: as typed, in Khmer digits (if typed ASCII), then in Khmer words.
+/// Words only for 1-12 digits without a leading zero (a lone 0 is fine).
+fn number_forms(t: &str) -> Option<Vec<String>> {
+    const KH: [char; 10] = ['០', '១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩'];
+    let ascii = !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    let khmer = !t.is_empty() && t.chars().all(|c| KH.contains(&c));
+    if !ascii && !khmer {
+        return None;
+    }
+    let digits: Vec<u64> = t.chars().map(|c| c.to_digit(10).or_else(|| KH.iter().position(|&k| k == c).map(|p| p as u32)).unwrap() as u64).collect();
+    let mut out = vec![t.to_string()];
+    if ascii {
+        out.push(digits.iter().map(|&d| KH[d as usize]).collect());
+    }
+    if digits.len() <= 12 && (digits[0] != 0 || digits.len() == 1) {
+        out.push(khmer_words(digits.iter().fold(0, |n, d| n * 10 + d)));
+    }
+    Some(out)
+}
+
+/// 25000 -> ពីរម៉ឺនប្រាំពាន់; every place has a count (មួយរយ), zero parts are skipped.
+fn khmer_words(n: u64) -> String {
+    const UNIT: [&str; 10] = ["សូន្យ", "មួយ", "ពីរ", "បី", "បួន", "ប្រាំ", "ប្រាំមួយ", "ប្រាំពីរ", "ប្រាំបី", "ប្រាំបួន"];
+    const TENS: [&str; 10] = ["", "ដប់", "ម្ភៃ", "សាមសិប", "សែសិប", "ហាសិប", "ហុកសិប", "ចិតសិប", "ប៉ែតសិប", "កៅសិប"];
+    const PLACES: [(u64, &str); 4] = [(100_000, "សែន"), (10_000, "ម៉ឺន"), (1000, "ពាន់"), (100, "រយ")];
+    if n < 10 {
+        return UNIT[n as usize].into();
+    }
+    if n < 100 {
+        let u = if n % 10 > 0 { UNIT[(n % 10) as usize] } else { "" };
+        return format!("{}{u}", TENS[(n / 10) as usize]);
+    }
+    if n >= 1_000_000 {
+        let rest = if n % 1_000_000 > 0 { khmer_words(n % 1_000_000) } else { String::new() };
+        return format!("{}លាន{rest}", khmer_words(n / 1_000_000));
+    }
+    let (p, name) = PLACES.iter().find(|(p, _)| n >= *p).unwrap();
+    let rest = if n % p > 0 { khmer_words(n % p) } else { String::new() };
+    format!("{}{name}{rest}", khmer_words(n / p))
+}
+
 /// Khmer words join without spaces; latin tokens keep spaces around them;
 /// punctuation sticks to the word before it and has a space after.
 /// With `repeat`, a Khmer word right after itself is written as the repetition sign: ហើយ ហើយ -> ហើយៗ.
@@ -680,6 +724,12 @@ mod tests {
         // so do numbers, even one digit (it used to fuzzy-match a word and vanish)
         assert!(e.suggest("tov 2 dong", 1)[0].text.contains('2'));
         assert!(e.suggest("tinh 10 dollar", 1)[0].text.contains("10"));
+        // a number on its own also comes written out in Khmer digits and words
+        for (n, want) in [("0", "សូន្យ"), ("7", "ប្រាំពីរ"), ("15", "ដប់ប្រាំ"), ("21", "ម្ភៃមួយ"), ("100", "មួយរយ"), ("105", "មួយរយប្រាំ"), ("1000", "មួយពាន់"), ("2026", "ពីរពាន់ម្ភៃប្រាំមួយ"), ("25000", "ពីរម៉ឺនប្រាំពាន់"), ("150000", "មួយសែនប្រាំម៉ឺន"), ("1500000", "មួយលានប្រាំសែន"), ("១០០", "មួយរយ")] {
+            assert!(e.suggest(n, 9).iter().any(|s| s.text == want), "{n}");
+        }
+        let hundred: Vec<String> = e.suggest("100", 9).into_iter().map(|s| s.text).collect();
+        assert_eq!(hundred, ["100", "១០០", "មួយរយ"]);
         // negation frame closes with ទេ, however far back the negation is; plain តែ stays
         assert_eq!(e.suggest("ot mean luy te", 1)[0].text, "អត់មានលុយទេ");
         assert_eq!(e.suggest("knhom mean te muoy", 1)[0].text, "ខ្ញុំមានតែមួយ");

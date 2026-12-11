@@ -114,7 +114,7 @@ public final class Composer {
         if passingThrough() { return false }
         guard text.count == 1, let c = text.first else { return otherKey() }
         let starting = !isComposing
-        if c.isASCII && (c.isLetter || c == "'") {
+        if c.isASCII && (c.isLetter || c == "'" || c.isNumber) {  // a digit starts a Phrase too: 100 -> ១០០, មួយរយ
             typed.append(c)
         } else if c == " " && isComposing {
             if !typed.hasSuffix(" ") { typed.append(" ") }  // space separates words, never commits
