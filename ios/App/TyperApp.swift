@@ -39,6 +39,7 @@ private struct Copy {
     let hapticLevels: [String]
     let aboutTitle: String
     let about: String
+    let madeBy: String
     let openSettings: String
     let tryTitle: String
     let tryHere: String
@@ -67,6 +68,7 @@ private struct Copy {
         hapticLevels: ["បិទ", "ស្រាល", "មធ្យម", "ខ្លាំង"],
         aboutTitle: "ទូរស័ព្ទរបស់អ្នក ទិន្នន័យរបស់អ្នក",
         about: "Full Access សម្រាប់តែការញ័រ សំឡេងចុច និងប្រវត្តិចម្លងប៉ុណ្ណោះ។ Typer មិនប្រើអ៊ីនធឺណិតទេ ហើយអ្វីដែលអ្នកវាយ មិនចេញពីទូរស័ព្ទរបស់អ្នកឡើយ។ ក្តារចុចនៅតែដំណើរការពេញលេញ ទោះបីអ្នកមិនបើកក៏ដោយ។",
+        madeBy: "បង្កើតដោយ Sokchhunly Nel · Bayon Labs",
         openSettings: "បើក Settings",
         tryTitle: "សាកវាយ",
         tryHere: "knhom tov sala rean",
@@ -99,6 +101,7 @@ private struct Copy {
         hapticLevels: ["Off", "Light", "Medium", "Strong"],
         aboutTitle: "Your phone, your words",
         about: "Full Access is only for haptics, key clicks and clipboard history. Typer has no internet access, and nothing you type leaves your phone. The keyboard works fully without it.",
+        madeBy: "Made by Sokchhunly Nel · Bayon Labs",
         openSettings: "Open Settings",
         tryTitle: "Try it",
         tryHere: "knhom tov sala rean",
@@ -138,6 +141,7 @@ struct SetupView: View {
                     settings(copy)
                     privacy(copy)
                     tryIt(copy).padding(.bottom, 24).id("try")  // the gap stays above the keyboard
+                    credit(copy)
                 }
                 .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 40)
                 .background(Color.page)
@@ -226,6 +230,18 @@ struct SetupView: View {
             .padding(.horizontal, 14).frame(height: 56).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// Who made Typer, and how to reach them.
+    private func credit(_ copy: Copy) -> some View {
+        VStack(spacing: 4) {
+            Text(copy.madeBy).font(.system(size: 13)).foregroundColor(.muted)
+            Link("sokchhunlynel@gmail.com", destination: URL(string: "mailto:sokchhunlynel@gmail.com")!)
+                .font(.system(size: 13, weight: .semibold)).tint(.yellow)
+            Link("nelsokchhunly.vercel.app", destination: URL(string: "https://nelsokchhunly.vercel.app/")!)
+                .font(.system(size: 13, weight: .semibold)).tint(.yellow)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     /// Clipboard history and haptics, one card.
