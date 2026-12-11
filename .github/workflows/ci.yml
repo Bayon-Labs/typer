@@ -53,6 +53,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: windows-setup
+          retention-days: 3
           path: build/Typer-windows-setup.exe
 
   linux-check: # also builds the .deb for v* tags
@@ -81,6 +82,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: linux-deb
+          retention-days: 3
           path: build/Typer-linux-amd64.deb
 
   macos-check: # PRs / main only; on v* tags the release job builds macOS (universal pkg + zip)
@@ -177,6 +179,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: typer-android-debug
+          retention-days: 3
           path: build/Typer-android-debug.apk
       - name: Signed release APK and AAB (app key; Play uses it as the upload key too)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -199,6 +202,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: typer-android-release
+          retention-days: 3
           path: |
             build/Typer-android-v*.apk
             build/Typer-android-v*.aab
