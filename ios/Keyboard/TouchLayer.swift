@@ -14,6 +14,7 @@ final class TouchLayer: UIView {
     var cursorModeEnded: () -> Void = {}
     var canTrackpad: () -> Bool = { false }  // false while a Phrase is being composed
     var moveCursor: (_ clusters: Int, _ lines: Int) -> Void = { _, _ in }
+    var likely: [String: Double] = [:]  // next-letter weights for English typing, set after each key; empty: no bias
 
     private var tracker = KeyTouches<ObjectIdentifier>()
     private var repeater: Task<Void, Never>?
@@ -42,7 +43,7 @@ final class TouchLayer: UIView {
         if newWindow == nil { reset() }
     }
 
-    private func key(_ t: UITouch) -> Key? { KeyLayout.hit(t.location(in: self), in: keys(bounds.width)) }
+    private func key(_ t: UITouch) -> Key? { KeyLayout.hit(t.location(in: self), in: keys(bounds.width), likely: likely) }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
