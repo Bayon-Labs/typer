@@ -5,7 +5,7 @@ import UIKit
 /// (KeyLayout.hit) and KeyTouches decides what fires. Touches outside the key area fall through to the SwiftUI bar and panel.
 /// Holding a key with a long-press list 0.3 s opens its LongPressPanel; that touch then picks an option instead.
 final class TouchLayer: UIView {
-    var keys: (CGFloat) -> [Key] = { _ in [] }
+    var keys: (_ width: CGFloat, _ height: CGFloat) -> [Key] = { _, _ in [] }
     var press: () -> Void = {}
     var fire: (KeyAction) -> Void = { _ in }
     var pressedChanged: ([Key]) -> Void = { _ in }
@@ -34,7 +34,7 @@ final class TouchLayer: UIView {
     deinit { repeater?.cancel(); hold?.timer.cancel() }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        let rects = keys(bounds.width).map(\.rect)
+        let rects = keys(bounds.width, bounds.height).map(\.rect)
         guard bounds.contains(point), let top = rects.map(\.minY).min(), let bottom = rects.map(\.maxY).max() else { return false }
         return point.y >= top - 3 && point.y <= bottom + 4  // not below the strip while the Clipboard panel is open
     }
@@ -43,7 +43,7 @@ final class TouchLayer: UIView {
         if newWindow == nil { reset() }
     }
 
-    private func key(_ t: UITouch) -> Key? { KeyLayout.hit(t.location(in: self), in: keys(bounds.width), likely: likely) }
+    private func key(_ t: UITouch) -> Key? { KeyLayout.hit(t.location(in: self), in: keys(bounds.width, bounds.height), likely: likely) }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches.sorted(by: { $0.timestamp < $1.timestamp }) {

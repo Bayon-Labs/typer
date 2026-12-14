@@ -27,7 +27,7 @@ struct KeyboardView: View {
                 if model.showEmoji && !model.emojiSearching {
                     EmojiPanel(sections: model.emojiSections, onPick: onEmoji, tones: model.emojiTones, display: model.emojiDisplay, onHold: onHold, onSearch: onSearch,
                                globe: model.needsGlobe, onGlobe: onGlobe, onLetters: onLetters, onDelete: onDelete)
-                        .frame(height: model.height)
+                        .frame(height: geo.size.height)  // the real height: iOS may not have granted model.height yet
                     if let p = model.panel { longPressPanel(p) }  // an emoji's skin tones
                 } else if model.showAll && !model.typed.isEmpty {
                     VStack(spacing: 0) {
@@ -47,7 +47,7 @@ struct KeyboardView: View {
                         englishBar.padding(.horizontal, margin).padding(.top, KeyLayout.barTop).opacity(model.trackpad ? 0 : 1)
                     }
                     if model.showClipboard { clipboardPanel.padding(.horizontal, margin).offset(y: KeyLayout.rowsTop) }
-                    let keys = model.keys(width: geo.size.width)
+                    let keys = model.keys(width: geo.size.width, height: geo.size.height)
                     ZStack(alignment: .topLeading) {
                         ForEach(keys, id: \.action) { key in
                             keyView(key).frame(width: key.rect.width, height: key.rect.height)
@@ -60,7 +60,7 @@ struct KeyboardView: View {
                     .allowsHitTesting(false)
                 }
             }
-            .overlay(alignment: .topLeading) { tipOverlay(keys: model.keys(width: geo.size.width), width: geo.size.width) }
+            .overlay(alignment: .topLeading) { tipOverlay(keys: model.keys(width: geo.size.width, height: geo.size.height), width: geo.size.width) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
         }
