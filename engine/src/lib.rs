@@ -152,6 +152,74 @@ pub fn normalize(token: &str) -> String {
 
 type Counts = [HashMap<String, u64>; 3]; // n-gram key "w1 w2" -> count, by n-1
 
+/// Read-only map from string keys, all in one buffer, sorted. A HashMap<String, _> costs ~80 bytes per key on
+/// top of the text; the keyboard extension's memory limit is tight (iOS kills it near 70 MB).
+/// Keys may repeat when `merge` is None. `get` needs `hashed()`; without it, `find` binary-searches.
+struct StrMap<V> {
+    text: String,
+    keys: Vec<(u32, u32, V)>, // (start, end) in `text`, value; sorted by key
+    slots: Vec<u32>,          // open-addressing hash index: key index + 1, 0 = empty; power-of-two length
+}
+
+fn fnv(k: &str) -> usize {
+    k.bytes().fold(0xcbf29ce484222325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3)) as usize
+}
+
+impl<V: Copy> StrMap<V> {
+    fn new(mut pairs: Vec<(&str, V)>, merge: Option<fn(V, V) -> V>) -> Self {
+        pairs.sort_by(|a, b| a.0.cmp(b.0)); // stable: repeated keys keep file order
+        if let Some(f) = merge {
+            pairs.dedup_by(|b, a| a.0 == b.0 && { a.1 = f(a.1, b.1); true });
+        }
+        let mut text = String::with_capacity(pairs.iter().map(|p| p.0.len()).sum());
+        let keys = pairs.iter().map(|&(k, v)| {
+            let start = text.len() as u32;
+            text.push_str(k);
+            (start, text.len() as u32, v)
+        }).collect();
+        StrMap { text, keys, slots: Vec::new() }
+    }
+
+    /// Adds the hash index `get` uses: lm() looks up n-grams thousands of times per keystroke.
+    fn hashed(mut self) -> Self {
+        let mask = (self.keys.len() * 3 / 2 + 1).next_power_of_two() - 1; // at most two thirds full, never full
+        self.slots = vec![0; mask + 1];
+        for i in 0..self.keys.len() {
+            let mut h = fnv(self.key(i)) & mask;
+            while self.slots[h] != 0 {
+                h = (h + 1) & mask;
+            }
+            self.slots[h] = i as u32 + 1;
+        }
+        self
+    }
+
+    fn key(&self, i: usize) -> &str {
+        let (a, b, _) = self.keys[i];
+        &self.text[a as usize..b as usize]
+    }
+
+    fn find(&self, k: &str) -> Result<usize, usize> {
+        self.keys.binary_search_by(|&(a, b, _)| self.text[a as usize..b as usize].cmp(k))
+    }
+
+    fn get(&self, k: &str) -> Option<V> {
+        let mask = self.slots.len().checked_sub(1).expect("get needs hashed()");
+        let mut h = fnv(k) & mask;
+        loop {
+            let i = self.slots[h].checked_sub(1)? as usize;
+            if self.key(i) == k {
+                return Some(self.keys[i].2);
+            }
+            h = (h + 1) & mask;
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&str, V)> {
+        (0..self.keys.len()).map(|i| (self.key(i), self.keys[i].2))
+    }
+}
+
 /// User switches, all on by default. "badge" is read by the frontends (the ខ/EN mode badge).
 pub const SETTINGS: [&str; 4] = ["generated", "english", "learn", "badge"];
 
@@ -185,16 +253,16 @@ const _: fn() = || {
 };
 
 pub struct Engine {
-    words: Vec<String>,
+    words: String,       // Khmer words back to back; word id i is words[word_ends[i-1]..word_ends[i]]
+    word_ends: Vec<u32>,
     first_generated: usize, // words from here on have rule-generated spellings (generated.tsv)
-    spellings: Vec<(Vec<u8>, u32)>, // (roman, word id)
-    by_roman: Vec<u32>, // indices into `spellings`, sorted by roman: neighbours share prefixes
-    counts: Counts,
+    spellings: StrMap<u32>, // roman -> word id, sorted by roman: neighbours share prefixes
+    counts: StrMap<u64>,    // corpus n-gram "w1 w2" -> count, all n together (n = words in the key)
     user: RefCell<Counts>,
     user_seen: Cell<Option<(SystemTime, u64)>>, // user.tsv mtime + length that `user` matches
     user_dir: Option<PathBuf>,
     total: f32,
-    english: HashMap<String, f32>, // normalized English word or "w1 w2" -> count
+    english: StrMap<f32>,          // normalized English word or "w1 w2" -> count
     keep: HashSet<String>,         // chat English that stays English (bro), unless it's an exact Khmer spelling
     en_total: f32,                 // unigrams only
     // typed text -> candidates; while typing only the last token changes, so the rest are hits
@@ -218,16 +286,20 @@ pub struct Suggestion {
     pub words: Vec<String>,
 }
 
-/// Sum "n<TAB>w1 w2<TAB>count" lines into `counts`; a missing file is empty.
+/// The "n<TAB>w1 w2<TAB>count" lines of `text` with n in 1..=3, as (n, key, count).
+fn parse_counts(text: &str) -> impl Iterator<Item = (usize, &str, u64)> {
+    text.lines().filter_map(|line| {
+        let mut it = line.split('\t');
+        let (n, ws, c) = (it.next()?.parse::<usize>().ok()?, it.next()?, it.next()?.parse::<u64>().ok()?);
+        (1..=3).contains(&n).then_some((n, ws, c))
+    })
+}
+
+/// Sum the lines of `path` into `counts`; a missing file is empty.
 fn read_counts(path: &Path, counts: &mut Counts) {
     let Ok(text) = fs::read_to_string(path) else { return };
-    for line in text.lines() {
-        let mut it = line.split('\t');
-        let (Some(n), Some(ws), Some(c)) = (it.next(), it.next(), it.next()) else { continue };
-        let (Ok(n), Ok(c)) = (n.parse::<usize>(), c.parse::<u64>()) else { continue };
-        if (1..=3).contains(&n) {
-            *counts[n - 1].entry(ws.to_string()).or_default() += c;
-        }
+    for (n, ws, c) in parse_counts(&text) {
+        *counts[n - 1].entry(ws.to_string()).or_default() += c;
     }
 }
 
@@ -253,48 +325,50 @@ struct Path_ {
 impl Engine {
     /// `dir` holds lexicon.tsv + ngrams.tsv; `user_dir` (created on first pick) holds user.tsv + picks.tsv.
     pub fn load(dir: &Path, user_dir: Option<&Path>) -> std::io::Result<Engine> {
-        let mut words = Vec::new();
-        let mut spellings = Vec::new();
+        let (mut words, mut word_ends, mut spellings) = (String::new(), Vec::new(), Vec::new());
         let lexicon = fs::read_to_string(dir.join("lexicon.tsv"))?;
         let generated = fs::read_to_string(dir.join("generated.tsv")).unwrap_or_default(); // optional
         let mut first_generated = 0;
-        for (i, text) in [lexicon, generated].iter().enumerate() {
+        for (i, text) in [&lexicon, &generated].iter().enumerate() {
             if i == 1 {
-                first_generated = words.len();
+                first_generated = word_ends.len();
             }
             for line in text.lines() {
                 let Some((word, romans)) = line.split_once('\t') else { continue };
                 for r in romans.split(',') {
-                    spellings.push((r.as_bytes().to_vec(), words.len() as u32));
+                    spellings.push((r, word_ends.len() as u32));
                 }
-                words.push(word.to_string());
+                words.push_str(word);
+                word_ends.push(words.len() as u32);
             }
         }
-        let ngrams = dir.join("ngrams.tsv");
-        fs::metadata(&ngrams)?; // fail loudly if data is missing; user.tsv may not exist yet
-        let (mut counts, mut user) = (Counts::default(), Counts::default());
-        read_counts(&ngrams, &mut counts);
+        let spellings = StrMap::new(spellings, None);
+        let ngrams = fs::read_to_string(dir.join("ngrams.tsv"))?; // fail loudly if data is missing; user.tsv may not exist yet
+        let counts = StrMap::new(parse_counts(&ngrams).map(|(_, k, c)| (k, c)).collect(), Some(|a, b| a + b)).hashed();
+        drop(ngrams);
+        let mut user = Counts::default();
         let user_seen = user_dir.and_then(user_stamp); // before reading: a write in between re-reads
         if let Some(u) = user_dir {
             read_counts(&u.join("user.tsv"), &mut user);
         }
-        let total = counts[0].values().sum::<u64>() as f32;
-        let (mut english, mut keep) = (HashMap::new(), HashSet::new());
+        let total = counts.iter().filter(|(k, _)| !k.contains(' ')).map(|(_, c)| c).sum::<u64>() as f32;
+        let mut keep = HashSet::new();
         // optional: without it, English words fall back to raw latin. "word<TAB>count[<TAB>keep]"
-        for line in fs::read_to_string(dir.join("english.tsv")).unwrap_or_default().lines() {
+        let text = fs::read_to_string(dir.join("english.tsv")).unwrap_or_default();
+        let mut english = Vec::new();
+        for line in text.lines() {
             let mut f = line.split('\t');
             let (Some(w), Some(Ok(c))) = (f.next(), f.next().map(str::parse::<f32>)) else { continue };
             if f.next() == Some("keep") {
                 keep.insert(w.to_string());
             }
-            english.insert(w.to_string(), c);
+            english.push((w, c));
         }
+        let english = StrMap::new(english, Some(|_, b| b)).hashed(); // a repeated word: the last line wins
         let en_total = english.iter().filter(|(w, _)| !w.contains(' ')).map(|(_, c)| c).sum();
-        let mut by_roman: Vec<u32> = (0..spellings.len() as u32).collect();
-        by_roman.sort_by(|&a, &b| spellings[a as usize].0.cmp(&spellings[b as usize].0));
         Ok(Engine {
             words,
-            by_roman,
+            word_ends,
             first_generated,
             spellings,
             counts,
@@ -337,6 +411,12 @@ impl Engine {
         }
     }
 
+    fn word(&self, id: u32) -> &str {
+        let i = id as usize;
+        let start = if i == 0 { 0 } else { self.word_ends[i - 1] as usize };
+        &self.words[start..self.word_ends[i] as usize]
+    }
+
     fn invalidate(&self) {
         self.cache.borrow_mut().clear();
         *self.memo.borrow_mut() = Memo::default();
@@ -345,8 +425,8 @@ impl Engine {
 
     fn count(&self, key: &str) -> f32 {
         let n = key.split(' ').count();
-        let get = |c: &Counts| c[n - 1].get(key).copied().unwrap_or(0) as f32;
-        get(&self.counts) + USER_BOOST * get(&self.user.borrow())
+        let user = self.user.borrow()[n - 1].get(key).copied().unwrap_or(0) as f32;
+        self.counts.get(key).unwrap_or(0) as f32 + USER_BOOST * user
     }
 
     /// Remember that `typed` produced suggestion `s`: its 1-3 grams get user counts,
@@ -405,16 +485,17 @@ impl Engine {
     }
 
     fn is_english(&self, w: &str) -> bool {
-        is_latin(w) && self.english.contains_key(&normalize(w))
+        is_latin(w) && self.english.get(&normalize(w)).is_some()
     }
 
     /// English word `w` after (u, v): Khmer LM's "foreign word here" times English frequency
     /// (English bigram if `v` is English too), or the user's own picks of `w`, whichever is higher.
     fn lm_english(&self, u: &str, v: &str, w: &str) -> f32 {
         let (vn, wn) = (normalize(v), normalize(w));
-        let uni = (self.english[&wn] / self.en_total).ln();
+        let en = |k: &str| self.english.get(k).expect("an English word"); // callers check is_english
+        let uni = (en(&wn) / self.en_total).ln();
         let english = match (self.is_english(v), self.english.get(&format!("{vn} {wn}"))) {
-            (true, Some(bi)) => (bi / self.english[&vn]).ln(),
+            (true, Some(bi)) => (bi / en(&vn)).ln(),
             (true, None) => BACKOFF.ln() + uni,
             (false, _) => self.lm(ctx(u), ctx(v), "<oth>") + uni,
         };
@@ -435,9 +516,9 @@ impl Engine {
         }).collect();
         let mut min = vec![0.0_f32]; // column minimums
         let (mut prev, mut reached): (&[u8], usize) = (&[], 0); // levels valid for `prev`
-        for &si in &self.by_roman {
-            let (s, id) = &self.spellings[si as usize];
-            if !generated_on && *id as usize >= self.first_generated {
+        for (s, id) in self.spellings.iter() {
+            let s = s.as_bytes();
+            if !generated_on && id as usize >= self.first_generated {
                 continue;
             }
             let mut j = prev.iter().zip(s).take_while(|(a, b)| a == b).count().min(reached);
@@ -462,7 +543,7 @@ impl Engine {
             let m = s.len();
             let d = (0..=j).map(|k| col[k * h + t.len()] + TAIL_COST * (m - k) as f32).fold(f32::INFINITY, f32::min);
             if d <= max_dist {
-                let e = best.entry(*id).or_insert(f32::INFINITY);
+                let e = best.entry(id).or_insert(f32::INFINITY);
                 *e = e.min(d);
             }
         }
@@ -485,7 +566,7 @@ impl Engine {
         let best = self.scan(&t, max_dist, generated_on);
         let mut out: Vec<(String, f32)> = best
             .into_iter()
-            .map(|(id, d)| (self.words[id as usize].clone(), if d == 0.0 { EXACT_BONUS } else { -SPELL_WEIGHT * d }))
+            .map(|(id, d)| (self.word(id).to_string(), if d == 0.0 { EXACT_BONUS } else { -SPELL_WEIGHT * d }))
             .collect();
         // pre-rank by spelling + unigram so the beam sees plausible words first; exact spellings
         // always survive the cut, so a rare word (count 1, e.g. rule-generated) typed exactly isn't
@@ -497,7 +578,7 @@ impl Engine {
         });
         out.truncate(CANDIDATES_PER_TOKEN);
         let mut cache = self.cache.borrow_mut();
-        if cache.len() > 2000 {
+        if cache.len() > 500 {
             cache.clear();
         }
         cache.insert(key, out.clone());
@@ -510,8 +591,7 @@ impl Engine {
         let h = t.len() / 2;
         let doubled = t.len() >= 4 && t.len() % 2 == 0 && is_latin(t) && !is_kept(t) && t[..h].eq_ignore_ascii_case(&t[h..]);
         let n = normalize(t);
-        let word = self.english.contains_key(&n)
-            || self.by_roman.binary_search_by(|&i| self.spellings[i as usize].0.as_slice().cmp(n.as_bytes())).is_ok();
+        let word = self.english.get(&n).is_some() || self.spellings.find(&n).is_ok();
         if doubled && !word { vec![&t[..h], &t[h..]] } else { vec![t] }
     }
 
@@ -553,7 +633,7 @@ impl Engine {
                     vec![(toks[i].to_string(), 0.0)] // kept as typed
                 } else if len == 1 {
                     let mut c = self.candidates(toks[i], MAX_DIST);
-                    let english = english_on && self.english.contains_key(&normalize(toks[i]));
+                    let english = english_on && self.english.get(&normalize(toks[i])).is_some();
                     if english && self.keep.contains(&normalize(toks[i])) && !c.iter().any(|(_, s)| *s == EXACT_BONUS) {
                         c.clear(); // Khmer near-misses (bro ~ bros = បុរស) never replace kept English
                     }
@@ -845,6 +925,17 @@ mod tests {
         fs::remove_dir_all(&user).unwrap();
     }
 
+    #[test]
+    fn str_map_finds_keys_and_merges_repeats() {
+        for n in [0, 1, 2, 3, 100] {
+            let keys: Vec<String> = (0..n).map(|i| format!("w{i}")).collect();
+            let m = StrMap::new(keys.iter().map(|k| (k.as_str(), 1)).chain([("w0", 5)]).collect(), Some(|a, b| a + b)).hashed();
+            assert_eq!(m.get("w0"), Some(if n == 0 { 5 } else { 6 }));
+            assert!(keys.iter().skip(1).all(|k| m.get(k) == Some(1)));
+            assert_eq!(m.get("missing"), None);
+        }
+    }
+
     fn engine() -> Option<Engine> {
         Engine::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/out"), None).ok() // run data/build.py first
     }
@@ -855,10 +946,10 @@ mod tests {
         for t in ["kn", "pinng", "ach", "a", "knhom", "jea", "xyz", "sala", "thank", "pirnng", "ot", "muoy"] {
             for (max, generated) in [(MAX_DIST, true), (JOIN_MAX_DIST, true), (MAX_DIST, false)] {
                 let mut want: HashMap<u32, f32> = HashMap::new();
-                for (s, id) in &e.spellings {
-                    let d = dist(t.as_bytes(), s);
-                    if d <= max && (generated || (*id as usize) < e.first_generated) {
-                        let x = want.entry(*id).or_insert(f32::INFINITY);
+                for (s, id) in e.spellings.iter() {
+                    let d = dist(t.as_bytes(), s.as_bytes());
+                    if d <= max && (generated || (id as usize) < e.first_generated) {
+                        let x = want.entry(id).or_insert(f32::INFINITY);
                         *x = x.min(d);
                     }
                 }

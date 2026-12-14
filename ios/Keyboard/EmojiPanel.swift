@@ -191,8 +191,16 @@ struct EmojiGrid: UIViewRepresentable {
         var layout: EmojiGridLayout?
         private var lastSection = 0
         private var pressed: IndexPath?
+        /// The cells' font, swapped for a new one every `fontLife` cells; see EmojiFont.
+        private var font = EmojiFont.make()
+        private var shownCount = 0
 
         init(_ p: EmojiGrid) { parent = p; sections = p.sections }
+
+        deinit {
+            // the glyph cache went with the last font: hand its freed pages back, or they still count against the limit
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { malloc_zone_pressure_relief(nil, 0) }
+        }
 
         private func shown(_ ip: IndexPath) -> String {
             let e = sections[ip.section].emoji[ip.item]
@@ -205,6 +213,9 @@ struct EmojiGrid: UIViewRepresentable {
         func collectionView(_ cv: UICollectionView, cellForItemAt ip: IndexPath) -> UICollectionViewCell {
             let cell = cv.dequeueReusableCell(withReuseIdentifier: "e", for: ip) as! EmojiCellView
             cell.glyphSize = 0.62 * min(parent.cell.width, parent.cell.height)
+            shownCount += 1
+            if shownCount % EmojiFont.life == 0 { font = EmojiFont.make() }  // the old one dies once no cell uses it
+            cell.label.font = font
             cell.label.text = shown(ip)
             cell.accessibilityLabel = cell.label.text
             return cell
@@ -260,7 +271,22 @@ private extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }
 
-/// Memory: CoreText keeps every emoji it has drawn decoded for the life of the process; nothing frees it. The
+/// Memory: a font keeps every emoji it has drawn decoded (16 KB each at drawSize) for as long as the font lives, and
+/// the system's emoji font lives as long as the process: scrolling through every emoji grew the keyboard by 30 MB and
+/// iOS killed it. So the grid draws with a private copy of the emoji font (same file, its own cache) and swaps it for a
+/// fresh one every `life` cells, which bounds the cache at a few MB; closing the panel frees it all.
+enum EmojiFont {
+    static let life = 100
+    /// The system emoji font loaded from its file as a font of its own; the system one if that fails.
+    static func make() -> UIFont {
+        let system = CTFontCreateWithName("AppleColorEmoji" as CFString, EmojiCellView.drawSize, nil)
+        guard let url = CTFontCopyAttribute(system, kCTFontURLAttribute) as? URL,
+              let data = CGDataProvider(url: url as CFURL), let cg = CGFont(data) else { return system as UIFont }
+        return CTFontCreateWithGraphicsFont(cg, EmojiCellView.drawSize, nil, nil) as UIFont
+    }
+}
+
+/// Memory: CoreText keeps every emoji it has drawn decoded for the life of its font (see EmojiFont). The
 /// bitmap it keeps is the font's strike for the point size on this screen: up to 17 pt (51 px at 3x) it is a small
 /// strike, at 20 pt and up the 160 px one, about 3x the memory per emoji. So the label draws at 17 pt and a
 /// transform scales it to the cell's size: a slightly softer glyph, a third of the memory.
