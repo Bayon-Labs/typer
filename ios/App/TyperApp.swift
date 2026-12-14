@@ -37,6 +37,9 @@ private struct Copy {
     let clipDetail: String
     let hapticTitle: String
     let hapticLevels: [String]
+    let typingTitle: String
+    /// Auto-Capitalization, Auto-Correction, Caps Lock, Predictive, "." Shortcut: title and a line each.
+    let typing: [(title: String, detail: String)]
     let aboutTitle: String
     let about: String
     let madeBy: String
@@ -65,7 +68,15 @@ private struct Copy {
         clipTitle: "ប្រវត្តិចម្លង",
         clipDetail: "ចងចាំអ្វីដែលអ្នកចម្លង។ បិទវា នឹងលុបចោលទាំងអស់។",
         hapticTitle: "ញ័រពេលចុច",
-        hapticLevels: ["បិទ", "ស្រាល", "មធ្យម", "ខ្លាំង"],
+        hapticLevels: ["បិទ", "ស្រាល", "មធ្យម", "ខ្លាំងបន្តិច", "ខ្លាំង"],
+        typingTitle: "ការវាយអង់គ្លេស",
+        typing: [
+            ("អក្សរធំស្វ័យប្រវត្តិ", "អក្សរធំនៅដើមប្រយោគ"),
+            ("កែពាក្យស្វ័យប្រវត្តិ", "កែពាក្យខុស ពេលចុច space"),
+            ("ចាក់សោអក្សរធំ", "ចុច shift ពីរដង"),
+            ("ពាក្យណែនាំ", "បង្ហាញពាក្យអង់គ្លេស ពេលវាយ"),
+            ("ផ្លូវកាត់ \".\"", "ចុច space ពីរដង ដើម្បីដាក់ចំណុច"),
+        ],
         aboutTitle: "ទូរស័ព្ទរបស់អ្នក ទិន្នន័យរបស់អ្នក",
         about: "Full Access សម្រាប់តែការញ័រ សំឡេងចុច និងប្រវត្តិចម្លងប៉ុណ្ណោះ។ Typer មិនប្រើអ៊ីនធឺណិតទេ ហើយអ្វីដែលអ្នកវាយ មិនចេញពីទូរស័ព្ទរបស់អ្នកឡើយ។ ក្តារចុចនៅតែដំណើរការពេញលេញ ទោះបីអ្នកមិនបើកក៏ដោយ។",
         madeBy: "បង្កើតដោយ Sokchhunly Nel · Bayon Labs",
@@ -98,7 +109,15 @@ private struct Copy {
         clipTitle: "Clipboard history",
         clipDetail: "Keeps what you copy. Turning it off clears it.",
         hapticTitle: "Haptic feedback",
-        hapticLevels: ["Off", "Light", "Medium", "Strong"],
+        hapticLevels: ["Off", "Light", "Medium", "Firm", "Strong"],
+        typingTitle: "English typing",
+        typing: [
+            ("Auto-Capitalization", "Capitals at the start of a sentence"),
+            ("Auto-Correction", "Fixes misspelled words when you tap space"),
+            ("Caps Lock", "Double-tap shift"),
+            ("Predictive", "Shows English words as you type"),
+            ("\".\" Shortcut", "Double-tap space for a period"),
+        ],
         aboutTitle: "Your phone, your words",
         about: "Full Access is only for haptics, key clicks and clipboard history. Typer has no internet access, and nothing you type leaves your phone. The keyboard works fully without it.",
         madeBy: "Made by Sokchhunly Nel · Bayon Labs",
@@ -125,7 +144,13 @@ struct SetupView: View {
     @AppStorage("khmer", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var khmer = true  // shared: the keyboard's tips follow it
     /// Shared with the Keyboard (settings only, same key as TyperCore's ClipSettings); on unless turned off.
     @AppStorage("clipboardHistory", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var clipOn = true
-    @AppStorage("haptic", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var haptic = 2  // 0 off ... 3 strong; the keyboard reads it
+    @AppStorage("haptic", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var haptic = 2  // 0 off ... 4 strong; the keyboard reads it
+    // English typing switches, all on by default; the keyboard reads them as it appears
+    @AppStorage("autoCap", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCap = true
+    @AppStorage("autoCorrect", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCorrect = true
+    @AppStorage("capsLock", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var capsLock = true
+    @AppStorage("predictive", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var predictive = true
+    @AppStorage("periodShortcut", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var period = true
     @State private var sheet: HomeSheet?
     /// Khmer stacks vowels and subscripts above and below the line, so wrapped Khmer needs more air.
     private var lineGap: CGFloat { khmer ? 7 : 2 }
@@ -139,6 +164,7 @@ struct SetupView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     links(copy)
                     settings(copy)
+                    typing(copy)
                     privacy(copy)
                     tryIt(copy).padding(.bottom, 24).id("try")  // the gap stays above the keyboard
                     credit(copy)
@@ -258,7 +284,7 @@ struct SetupView: View {
                 HStack {
                     Text(copy.hapticTitle).font(.system(size: 16, weight: .semibold))
                     Spacer()
-                    Text(copy.hapticLevels[haptic]).font(.system(size: 15)).foregroundColor(.muted)
+                    Text(copy.hapticLevels[min(max(haptic, 0), 4)]).font(.system(size: 15)).foregroundColor(.muted)
                 }
                 HStack(spacing: 12) {
                     Image(systemName: "iphone.slash").foregroundColor(.muted)
@@ -269,12 +295,30 @@ struct SetupView: View {
                 .accessibilityElement()
                 .accessibilityLabel(copy.hapticTitle)
                 .accessibilityAdjustableAction { dir in
-                    haptic = dir == .increment ? min(haptic + 1, 3) : max(haptic - 1, 0)
+                    haptic = dir == .increment ? min(haptic + 1, 4) : max(haptic - 1, 0)
                 }
-                .accessibilityValue(copy.hapticLevels[haptic])
+                .accessibilityValue(copy.hapticLevels[min(max(haptic, 0), 4)])
                 .onChange(of: haptic) { _, level in  // feel the level picked, as the keyboard will play it
                     guard level > 0 else { return }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: [0, 0.3, 0.5, 0.9][level])
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: [0, 0.3, 0.5, 0.7, 0.9][min(level, 4)])
+                }
+            }
+        }
+        .tint(.yellow).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.card))
+    }
+
+    /// The English typing switches, named as in iOS's own keyboard settings.
+    private func typing(_ copy: Copy) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(copy.typingTitle).font(.system(size: 17, weight: .semibold))
+            ForEach(Array(zip(copy.typing.indices, [$autoCap, $autoCorrect, $capsLock, $predictive, $period])), id: \.0) { i, on in
+                Divider()
+                Toggle(isOn: on) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(copy.typing[i].title).font(.system(size: 16, weight: .semibold))
+                        Text(copy.typing[i].detail).font(.system(size: 14)).foregroundColor(.muted)
+                    }
                 }
             }
         }

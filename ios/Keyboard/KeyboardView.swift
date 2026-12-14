@@ -226,19 +226,20 @@ struct KeyboardView: View {
         .frame(height: 40)
     }
 
-    /// English mode, same order as the Khmer bar: the best word in yellow, the next, then what you typed (in quotes).
+    /// English mode, in iOS QuickType's order: what you typed (in quotes), the best word in the middle, then the next.
     private var englishBar: some View {
         let w = model.englishWords
-        let order = Array(w.indices.dropFirst()) + [0]
-        // like iOS QuickType: plain words between thin dividers; the best one in Typer's yellow (darker on light, to stay readable)
+        let fix = w.count > 1 && w[1] == model.correction  // space or punctuation will type it: highlighted, as on iOS
+        // plain words between thin dividers; the best one in Typer's yellow (darker on light, to stay readable)
         return HStack(spacing: 0) {
-            ForEach(Array(order.enumerated()), id: \.element) { n, i in
-                if n > 0 { divider.frame(height: 36) }
+            ForEach(w.indices, id: \.self) { i in
+                if i > 0 { divider.frame(height: 36).opacity(fix ? 0 : 1) }
                 Text(i == 0 ? "\u{201C}\(w[0])\u{201D}" : w[i])
                     .font(.system(size: 17, weight: i == 1 ? .semibold : .regular))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .foregroundColor(i == 1 ? KeyStyle.amber : .primary)
+                    .foregroundColor(i == 1 ? fix ? KeyStyle.mode.foreground : KeyStyle.amber : .primary)
                     .frame(maxWidth: .infinity, minHeight: 36)
+                    .background(i == 1 && fix ? RoundedRectangle(cornerRadius: 8).fill(KeyStyle.mode.background) : nil)
                     .contentShape(Rectangle())
                     .onTouchUp { onEnglishWord(i) }
             }

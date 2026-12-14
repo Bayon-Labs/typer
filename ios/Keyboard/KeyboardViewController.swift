@@ -23,6 +23,8 @@ final class KeyboardModel: ObservableObject {
     @Published var suggestions: [String] = []
     /// English mode: the word before the caret, then up to two iOS completions or fixes for it; empty hides them.
     @Published var englishWords: [String] = []
+    /// What space or punctuation will turn the word into (Auto-Correction); the bar highlights it.
+    @Published var correction: String?
     /// The all-Suggestions panel is open in place of the keys.
     @Published var showAll = false
     /// The Emoji panel is open in place of the keys; `emojiSections` is what it shows, fixed while open.
@@ -76,6 +78,8 @@ final class KeyboardModel: ObservableObject {
     }
     @Published var returnProminent = false
     var autoCap = AutoCap.Kind.sentences
+    /// The app's Caps Lock setting: a quick second shift tap locks.
+    var capsLock = true
     /// The user set shift by hand since the last key; auto-cap leaves it alone until a key is typed.
     var shiftChosen = false
     private var lastShiftTap = Date.distantPast
@@ -135,7 +139,7 @@ final class KeyboardModel: ObservableObject {
         defer { lastShiftTap = now; shiftChosen = true }
         switch shift {
         case .lock: shift = .off
-        case .once: shift = now.timeIntervalSince(lastShiftTap) < 0.4 ? .lock : .off
+        case .once: shift = capsLock && now.timeIntervalSince(lastShiftTap) < 0.4 ? .lock : .off
         case .off: shift = .once
         }
     }
@@ -194,11 +198,20 @@ final class KeyboardViewController: UIInputViewController {
     override func loadView() { view = ClickInputView(frame: .zero, inputViewStyle: .keyboard) }
 
     /// Key touch-down feedback. Both need Full Access; without it we stay silent.
-    /// The app's haptic setting (0 off ... 3 strong; medium is Apple's own softness), read as the keyboard appears.
+    /// The app's haptic setting (0 off ... 4 strong; medium is Apple's own softness), read as the keyboard appears.
     private var hapticIntensity: CGFloat = 0.5
     private func readHaptic() {
         let level = UserDefaults(suiteName: "group.com.bayonlabs.typer")?.object(forKey: "haptic") as? Int ?? 2
-        hapticIntensity = [0, 0.3, 0.5, 0.9][min(max(level, 0), 3)]
+        hapticIntensity = [0, 0.3, 0.5, 0.7, 0.9][min(max(level, 0), 4)]
+    }
+
+    /// The app's English typing switches, all on unless turned off; read as the keyboard appears.
+    private var autoCapOn = true, autoCorrectOn = true, predictiveOn = true, periodOn = true
+    private func readTyping() {
+        let d = UserDefaults(suiteName: "group.com.bayonlabs.typer")
+        func on(_ key: String) -> Bool { d?.object(forKey: key) as? Bool ?? true }
+        autoCapOn = on("autoCap"); autoCorrectOn = on("autoCorrect"); predictiveOn = on("predictive"); periodOn = on("periodShortcut")
+        model.capsLock = on("capsLock")
     }
 
     private func keyFeedback() {
@@ -323,6 +336,7 @@ final class KeyboardViewController: UIInputViewController {
         model.needsGlobe = needsInputModeSwitchKey
         if hasFullAccess { haptic.prepare() }
         readHaptic()
+        readTyping()
         traitsChanged()
         noticeCopy()
         refresh()
@@ -384,11 +398,13 @@ final class KeyboardViewController: UIInputViewController {
     private func fire(_ action: KeyAction) {
         if model.emojiSearching { return searchKey(action) }
         if action != .clipboard { model.showClipboard = false }  // any other key closes the panel
-        func type(_ c: String) { handle(composer.key(c), else: { textDocumentProxy.insertText(c) }) }
+        let undo = lastCorrection
+        lastCorrection = nil  // only the very next key can undo it
+        func type(_ c: String) { handle(composer.key(c), else: { typePlain(c) }) }
         switch action {
         case .char(let c), .punct(let c): type(c)
         case .space: type(" ")
-        case .backspace: handle(composer.backspace(), else: { textDocumentProxy.deleteBackward() })
+        case .backspace: handle(composer.backspace(), else: { if !undoCorrection(undo) { textDocumentProxy.deleteBackward() } })
         case .returnKey: handle(composer.returnKey(), else: { textDocumentProxy.insertText("\n") })
         case .shift: model.shiftTapped()
         case .symbols: model.page = model.page == .numbers ? .symbols : .numbers
@@ -493,6 +509,7 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ClipList.freshFor - age) + 0.1, execute: t)
     }
     private var freshTimer: DispatchWorkItem?
+    private var englishTimer: DispatchWorkItem?
     private var wiped = false
 
     /// An emoji's skin tones in the keyboard's long-press panel, as on a Khmer key: the highlighted one goes in on release.
@@ -540,6 +557,44 @@ final class KeyboardViewController: UIInputViewController {
         refresh()
     }
 
+    /// English words in a field that wants them: the bar's suggestions and autocorrect.
+    private var englishOn: Bool { composer.layout == .sing && composer.mode == "EN" && wordsAllowed }
+
+    /// A key the Composer let through. In English: double space types ". ", and space or . , ! ? first autocorrects the word.
+    private func typePlain(_ c: String) {
+        let t = textDocumentProxy
+        guard englishOn else { return t.insertText(c) }
+        let before = t.documentContextBeforeInput
+        if c == " ", periodOn, AutoCorrect.periodShortcut(before: before) {
+            t.deleteBackward()
+            return t.insertText(". ")
+        }
+        if autoCorrectOn, c.count == 1, " .,!?".contains(c),
+           let fix = AutoCorrect.correction(before: before, lexicon: lexicon, rejected: rejected, guess: Self.guess) {
+            let word = AutoCorrect.word(before: before)
+            for _ in word { t.deleteBackward() }
+            t.insertText(fix + c)
+            lastCorrection = (word, fix + c)
+            return
+        }
+        t.insertText(c)
+    }
+
+    /// The last autocorrect, as (typed word, what replaced it incl. the space or punctuation), while backspace can undo it.
+    private var lastCorrection: (word: String, typed: String)?
+    /// Words whose correction was undone; never corrected again while the keyboard lives.
+    private var rejected: Set<String> = []
+
+    /// Backspace right after an autocorrect puts the typed word back (without the space). False if there's nothing to undo.
+    private func undoCorrection(_ undo: (word: String, typed: String)?) -> Bool {
+        let t = textDocumentProxy
+        guard let undo, t.documentContextBeforeInput?.hasSuffix(undo.typed) == true else { return false }
+        for _ in undo.typed { t.deleteBackward() }
+        t.insertText(undo.word)
+        rejected.insert(undo.word.lowercased())
+        return true
+    }
+
     /// If the Composer declined the key, do the normal thing.
     private func handle(_ consumed: Bool, else fallback: () -> Void = {}) {
         if !consumed { fallback() }
@@ -549,7 +604,7 @@ final class KeyboardViewController: UIInputViewController {
     private func refresh(afterKey: Bool = false) {
         let english = composer.layout == .sing && composer.mode == "EN"
         let before = english ? textDocumentProxy.documentContextBeforeInput : nil  // only English needs it: skip the IPC read
-        model.englishWords = english && wordsAllowed ? Self.englishWords(before: before, lexicon: lexicon) : []
+        updateEnglishWords()
         touchLayer.likely = english && wordsAllowed ? Self.nextLetters(before: before) : [:]
         model.typed = composer.typed
         model.suggestions = composer.suggestions
@@ -562,7 +617,7 @@ final class KeyboardViewController: UIInputViewController {
         if afterKey { model.shiftChosen = false }
         if model.shift != .lock && !model.shiftChosen {  // a typed key or a field change re-decides shift, like Apple's
             model.shift = composer.layout == .sing  // no auto-cap on the Khmer layout
-                && AutoCap.shouldShift(before: before, kind: model.autoCap, khmerMode: !english) ? .once : .off
+                && AutoCap.shouldShift(before: before, kind: autoCapOn ? model.autoCap : .none, khmerMode: !english) ? .once : .off
         }
         model.slotChecked()
         let idle = !model.showEmoji && !model.emojiSearching && !model.showClipboard && !model.showAll && model.page == .letters
@@ -572,10 +627,29 @@ final class KeyboardViewController: UIInputViewController {
 }
 
 extension KeyboardViewController {
+    /// The bar's English words follow typing after a short pause (the latest request wins); the old ones stay until then,
+    /// so the bar doesn't flicker on every key. Autocorrect itself never waits for this: it reads the word on the key.
+    fileprivate func updateEnglishWords() {
+        englishTimer?.cancel()
+        guard englishOn, predictiveOn else { model.englishWords = []; model.correction = nil; return }
+        let t = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let before = textDocumentProxy.documentContextBeforeInput
+            let fix = autoCorrectOn ? AutoCorrect.correction(before: before, lexicon: lexicon, rejected: rejected, guess: Self.guess) : nil
+            let words = Self.englishWords(before: before, lexicon: lexicon, correction: fix)
+            if words != model.englishWords { model.englishWords = words }
+            if model.correction != fix { model.correction = fix }
+        }
+        englishTimer = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: t)
+    }
+
     /// The word you were typing becomes the tapped one, then a space; index 0 keeps it as typed.
     fileprivate func englishWordTapped(_ i: Int) {
         let words = model.englishWords
-        guard i < words.count else { return }
+        // the words may be a pause behind the text: only replace the word they were made for
+        guard i < words.count, AutoCorrect.word(before: textDocumentProxy.documentContextBeforeInput).hasSuffix(words[0]) else { return }
+        lastCorrection = nil
         if i > 0 {
             for _ in words[0] { textDocumentProxy.deleteBackward() }
             textDocumentProxy.insertText(words[i])
@@ -601,15 +675,23 @@ extension KeyboardViewController {
         return out
     }
 
+    /// iOS's best fix for a misspelled word; nil if it's spelled right or iOS has none.
+    static func guess(_ word: String) -> String? {
+        let range = NSRange(location: 0, length: (word as NSString).length)
+        guard checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: "en_US").location != NSNotFound
+        else { return nil }
+        return checker.guesses(forWordRange: range, in: word, language: "en_US")?.first
+    }
+
     /// [typed, best, second] from iOS's English dictionary (and your contacts and text replacements), or [] if no help.
-    /// Completions, most likely first; a spelling fix only when nothing completes the word.
-    static func englishWords(before: String?, lexicon: [String]) -> [String] {
+    /// Completions, most likely first; a spelling fix only when nothing completes the word. An autocorrect comes first.
+    static func englishWords(before: String?, lexicon: [String], correction: String?) -> [String] {
         guard let before else { return [] }
         let word = String(before.reversed().prefix { $0.isLetter || $0 == "'" }.reversed())
         guard !word.isEmpty, word != "'" else { return [] }
         let range = NSRange(location: 0, length: (word as NSString).length)
         let lower = word.lowercased()
-        var found = lexicon.filter { $0.count > word.count && $0.lowercased().hasPrefix(lower) }.prefix(1).map { $0 }
+        var found = (correction.map { [$0] } ?? []) + lexicon.filter { $0.count > word.count && $0.lowercased().hasPrefix(lower) }.prefix(1).map { $0 }
         found += checker.completions(forPartialWordRange: range, in: word, language: "en_US") ?? []
         // a half-typed word looks misspelled ("hel"), so spelling fixes only when nothing completes it ("teh" -> the)
         if found.isEmpty,
