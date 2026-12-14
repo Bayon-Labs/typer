@@ -43,7 +43,6 @@ private struct Copy {
     let aboutTitle: String
     let about: String
     let madeBy: String
-    let coffee: String
     let openSettings: String
     let tryTitle: String
     let tryHere: String
@@ -81,7 +80,6 @@ private struct Copy {
         aboutTitle: "ទូរស័ព្ទរបស់អ្នក ទិន្នន័យរបស់អ្នក",
         about: "Full Access សម្រាប់តែការញ័រ សំឡេងចុច និងប្រវត្តិចម្លងប៉ុណ្ណោះ។ Typer មិនប្រើអ៊ីនធឺណិតទេ ហើយអ្វីដែលអ្នកវាយ មិនចេញពីទូរស័ព្ទរបស់អ្នកឡើយ។ ក្តារចុចនៅតែដំណើរការពេញលេញ ទោះបីអ្នកមិនបើកក៏ដោយ។",
         madeBy: "បង្កើតដោយ Sokchhunly Nel · Bayon Labs",
-        coffee: "☕ ទិញកាហ្វេឱ្យខ្ញុំ",
         openSettings: "បើក Settings",
         tryTitle: "សាកវាយ",
         tryHere: "knhom tov sala rean",
@@ -123,7 +121,6 @@ private struct Copy {
         aboutTitle: "Your phone, your words",
         about: "Full Access is only for haptics, key clicks and clipboard history. Typer has no internet access, and nothing you type leaves your phone. The keyboard works fully without it.",
         madeBy: "Made by Sokchhunly Nel · Bayon Labs",
-        coffee: "☕ Buy me a coffee",
         openSettings: "Open Settings",
         tryTitle: "Try it",
         tryHere: "knhom tov sala rean",
@@ -269,10 +266,8 @@ struct SetupView: View {
                 .font(.system(size: 13)).foregroundColor(.muted).textSelection(.enabled)
             Link("nelsokchhunly.vercel.app", destination: URL(string: "https://nelsokchhunly.vercel.app/")!)
                 .font(.system(size: 13, weight: .semibold)).tint(.yellow)
-            Link(copy.coffee, destination: URL(string: "https://bayonlabs.pages.dev/typer/#donate")!)
-                .font(.system(size: 15, weight: .semibold)).foregroundColor(.black)
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                .background(Capsule().fill(Color.yellow)).padding(.top, 10)
+            Link("bayonlabs.pages.dev/typer", destination: URL(string: "https://bayonlabs.pages.dev/typer/")!)
+                .font(.system(size: 13, weight: .semibold)).tint(.yellow)
         }
         .frame(maxWidth: .infinity)
     }
