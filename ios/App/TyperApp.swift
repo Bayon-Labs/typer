@@ -266,7 +266,7 @@ struct SetupView: View {
                 .font(.system(size: 13)).foregroundColor(.muted).textSelection(.enabled)
             Link("nelsokchhunly.vercel.app", destination: URL(string: "https://nelsokchhunly.vercel.app/")!)
                 .font(.system(size: 13, weight: .semibold)).tint(.yellow)
-            Link("bayonlabs.pages.dev/typer", destination: URL(string: "https://bayonlabs.pages.dev/typer/#donate")!)
+            Link("bayonlabs.pages.dev/typer", destination: URL(string: "https://bayonlabs.pages.dev/typer/")!)
                 .font(.system(size: 13, weight: .semibold)).tint(.yellow)
         }
         .frame(maxWidth: .infinity)
