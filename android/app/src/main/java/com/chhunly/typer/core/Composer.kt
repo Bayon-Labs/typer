@@ -128,7 +128,12 @@ class Composer(
         val ascii = c.code < 128
         when {
             ascii && (c.isLetter() || c == '\'' || c in '0'..'9') -> insert(c)  // a digit starts a Phrase too: 100 -> ១០០, មួយរយ
-            c == ' ' && isComposing -> {  // space separates words, never commits
+            c == ' ' && isComposing -> {  // space separates words; a second one inserts the top Suggestion, then a space
+                if (caret == typed.length && typed.endsWith(' ')) {  // only at the Phrase's end, not while editing inside it
+                    commit(0, learn = false)
+                    proxy.insertText(" ")
+                    return true
+                }
                 if (caret > 0 && typed[caret - 1] != ' ' && typed.getOrNull(caret) != ' ') insert(c)
             }
             isComposing && ascii && (c in ASCII_PUNCTUATION || c in '0'..'9') -> insert(c)  // stays as typed: "knhom," -> ខ្ញុំ, and "mean 3 nak" -> មាន 3 នាក់

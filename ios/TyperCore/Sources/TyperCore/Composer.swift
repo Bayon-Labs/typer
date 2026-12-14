@@ -130,6 +130,19 @@ public final class Composer {
             _ = write(typed + tail, final: false)
             return true
         }
+        if text == " " && isComposing {
+            let afterEmoji = !tail.isEmpty
+            if (afterEmoji ? tail : typed).hasSuffix(" ") {  // double space: insert the top Suggestion, then a space
+                commit(0, learn: false)
+                if !afterEmoji { proxy.insertText(" ") }  // after an emoji the space is already in the tail
+                return true
+            }
+            if afterEmoji {  // space after an emoji rides along; the Phrase stays open
+                tail += " "
+                _ = write(typed + tail, final: false)
+                return true
+            }
+        }
         if !tail.isEmpty { commit(0, learn: false) }  // a key after the emoji starts afresh, like after a commit
         guard text.count == 1, let c = text.first else { return otherKey() }
         let starting = !isComposing
