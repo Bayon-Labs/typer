@@ -51,10 +51,19 @@
       ]
     },
     {
-      "name": "space separates words and never commits; double space collapses",
+      "name": "space separates words and never commits",
       "steps": [
         {"op": "key", "text": " ", "consumed": false},
-        {"op": "type", "text": "knhom  tov ", "expect": {"doc": "knhom tov ", "markedText": "knhom tov "}}
+        {"op": "type", "text": "knhom tov ", "expect": {"doc": "knhom tov ", "markedText": "knhom tov "}}
+      ]
+    },
+    {
+      "name": "double space inserts the first Suggestion and a space, learns nothing",
+      "steps": [
+        {"op": "type", "text": "knhom tov sala rean "},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "key", "text": " ", "consumed": true, "expect": {"doc": "{top} ", "marked": 0, "isComposing": false, "picks": []}},
+        {"op": "type", "text": "tov", "expect": {"markedText": "tov"}}
       ]
     },
     {

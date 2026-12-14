@@ -295,9 +295,35 @@ final class HostTests: XCTestCase {
         XCTAssertEqual(composer.typed, "t")
         XCTAssertEqual(spy.picks, [])
         XCTAssertTrue(composer.rawLatin())
-        for k in ["k", "😀", " "] where !composer.key(k) { proxy.insertText(k) }  // space after an emoji: commit, then a space
-        XCTAssertTrue(proxy.doc.hasSuffix("😀 "))
+    }
+
+    func testSpaceAfterTheEmojiKeepsThePhraseOpen() {
+        let composer = make()
+        for c in "knhom" { XCTAssertTrue(composer.key(String(c))) }
+        let top = composer.suggestions[0]
+        XCTAssertTrue(composer.key("😀"))
+        XCTAssertTrue(composer.key(" "))
+        XCTAssertEqual(proxy.markedText, "knhom😀 ")
+        XCTAssertTrue(composer.isComposing)
+        XCTAssertTrue(composer.backspace())
+        XCTAssertEqual(proxy.markedText, "knhom😀")
+        XCTAssertTrue(composer.key(" "))
+        XCTAssertTrue(composer.key(" "))  // double space inserts the top, the space already rode along
+        XCTAssertEqual(proxy.doc, top + "😀 ")
         XCTAssertFalse(composer.isComposing)
+        XCTAssertEqual(spy.picks, [])
+    }
+
+    func testDoubleSpaceInsertsTheTopSuggestion() {
+        let composer = make()
+        for c in "knhom tov " { XCTAssertTrue(composer.key(String(c))) }
+        let top = composer.suggestions[0]
+        XCTAssertTrue(composer.key(" "))
+        XCTAssertEqual(proxy.doc, top + " ")
+        XCTAssertEqual(proxy.marked, 0)
+        XCTAssertFalse(composer.isComposing)
+        XCTAssertEqual(spy.picks, [])
+        XCTAssertFalse(composer.key(" "))  // idle space passes through
     }
 
     func testEmojiCommitsFirstWithoutMarkedText() {

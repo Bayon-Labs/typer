@@ -123,6 +123,7 @@ knhom tov sala rean   →   ខ្ញុំទៅសាលារៀន
 **Platform differences**
 
 - **Windows:** picking with the mouse isn't supported yet; use `Enter` or `1` to `9`.
+- **iPhone and Android:** double-tap space to insert the first suggestion and a space.
 
 ## Settings
 
