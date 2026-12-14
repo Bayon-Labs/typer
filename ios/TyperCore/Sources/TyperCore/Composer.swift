@@ -4,6 +4,8 @@ import Foundation
 public protocol TextProxy: AnyObject {
     /// Text before the caret, as the host reports it (may or may not include marked text; may be nil).
     var documentContextBeforeInput: String? { get }
+    /// UIKeyInput.hasText: true while the field holds anything, marked text included.
+    var hasText: Bool { get }
     /// Replace the marked text (or insert at the caret) with `text`, marked, caret at its end. "" clears it.
     func setMarkedText(_ text: String)
     /// Keep the marked text as plain text.
@@ -43,12 +45,19 @@ public enum FieldType { case text, email, number }
 /// are its Khmer conversions. Every event returns whether it consumed the key; if not, the keyboard
 /// does its normal thing with it.
 public final class Composer {
-    private static var english = false  // shared by every keyboard instance while the process lives, like macOS
+    /// EN mode, the user's last choice: in the app group, so it sticks across apps and launches.
+    private var english: Bool {
+        get { defaults?.bool(forKey: "english") ?? false }
+        set { defaults?.set(newValue, forKey: "english") }
+    }
+    private let defaults: UserDefaults?
 
     public private(set) var suggestions: [String] = []
     /// The phrase as typed, for the candidate bar's Latin chip.
     public private(set) var typed = ""
     public var isComposing: Bool { !typed.isEmpty }
+    /// Emoji picked mid-phrase: they ride along after it (the engine only knows ASCII) and commit with it.
+    private var tail = ""
 
     /// Sing layout: Latin keys, typed as Sing (Khmer mode) or as is (English mode). Khmer layout: Khmer letters,
     /// typed straight into the field.
@@ -82,8 +91,10 @@ public final class Composer {
     /// `usesMarkedText: false` is the fallback for hosts that mishandle marked text: the phrase is
     /// typed as plain text, and a commit deletes its length and inserts the choice.
     public init(engine: Suggester, proxy: TextProxy, usesMarkedText: Bool = true,
-                scheduler: Scheduler = .background(), layout: Layout = .sing) {
+                scheduler: Scheduler = .background(), layout: Layout = .sing,
+                defaults: UserDefaults? = UserDefaults(suiteName: "group.com.bayonlabs.typer")) {
         chosen = layout
+        self.defaults = defaults
         self.engine = engine
         self.scheduler = scheduler
         self.proxy = proxy
@@ -92,7 +103,7 @@ public final class Composer {
 
     private var passthrough: Bool {
         switch field {
-        case .text: Self.english || secure
+        case .text: english || secure
         case .email, .number: true
         }
     }
@@ -112,6 +123,14 @@ public final class Composer {
             return true
         }
         if passingThrough() { return false }
+        if isComposing && hostCleared() { reset() }  // in case no textDidChange said so
+        // Marked text only: the fallback deletes one character per ASCII letter, so there emoji still commit.
+        if isComposing && usesMarkedText && !text.isEmpty && text.unicodeScalars.allSatisfy({ !$0.isASCII }) {
+            tail += text
+            _ = write(typed + tail, final: false)
+            return true
+        }
+        if !tail.isEmpty { commit(0, learn: false) }  // a key after the emoji starts afresh, like after a commit
         guard text.count == 1, let c = text.first else { return otherKey() }
         let starting = !isComposing
         if c.isASCII && (c.isLetter || c == "'" || c.isNumber) {  // a digit starts a Phrase too: 100 -> ១០០, មួយរយ
@@ -137,6 +156,11 @@ public final class Composer {
     public func backspace() -> Bool {
         if layout == .khmer { return khmerBackspace() }
         guard !passingThrough(), isComposing else { return false }
+        if !tail.isEmpty {
+            tail.removeLast()
+            _ = write(typed + tail, final: false)  // the Phrase is unchanged: no new suggestions
+            return true
+        }
         typed.removeLast()
         update()
         return true
@@ -174,7 +198,7 @@ public final class Composer {
     /// The Latin chip: insert the phrase exactly as typed, learn nothing.
     public func rawLatin() -> Bool {
         guard !passingThrough(), isComposing else { return false }
-        _ = write(typed, final: true)
+        _ = write(typed + tail, final: true)
         return true
     }
 
@@ -184,7 +208,7 @@ public final class Composer {
     /// Khmer <-> English. Ignored mid-phrase (a stray tap) and in fields that are English anyway.
     public func toggleMode() -> Bool {
         guard canToggle else { return false }
-        Self.english.toggle()
+        english.toggle()
         return true
     }
 
@@ -197,9 +221,20 @@ public final class Composer {
 
     /// textDidChange / selectionDidChange, including the echoes of the Composer's own writes.
     /// Mid-phrase, if the caret no longer sits right after the phrase, keep the phrase as typed.
+    /// If the host cleared the field (a Send button), drop the phrase without writing anything.
     public func textChanged() -> Bool {
-        guard isComposing, !stillAfterPhrase() else { return false }
+        guard isComposing else { return false }
+        if hostCleared() {
+            reset()
+            return true
+        }
+        guard !stillAfterPhrase() else { return false }
         return keepLatin()
+    }
+
+    /// The field is empty though the phrase is in it (marked or plain). A nil context alone proves nothing.
+    private func hostCleared() -> Bool {
+        !proxy.hasText && (proxy.documentContextBeforeInput ?? "").isEmpty
     }
 
     /// Whether the text before the caret is what the Composer left there. A nil context counts as
@@ -207,7 +242,7 @@ public final class Composer {
     private func stillAfterPhrase() -> Bool {
         guard let before = proxy.documentContextBeforeInput else { return true }
         if !usesMarkedText { return before.hasSuffix(shown) }
-        return before.hasSuffix(typed) || before == anchor  // iOS may or may not count marked text
+        return before.hasSuffix(typed + tail) || before == anchor  // iOS may or may not count marked text
     }
 
     /// Focus left the field or the keyboard was dismissed: keep the phrase as typed.
@@ -255,10 +290,12 @@ public final class Composer {
             suggestionsFor = input
         }
         guard suggestions.indices.contains(index) else {
-            _ = write(input, final: true)
+            _ = write(input + tail, final: true)
             return
         }
-        if write(suggestions[index], final: true), learn {
+        let choice = suggestions[index]
+        let gap = !tail.isEmpty && input.hasSuffix(" ") && !choice.hasSuffix(" ") ? " " : ""  // "knhom 😀" -> "ខ្ញុំ 😀"
+        if write(choice + gap + tail, final: true), learn {
             let engine = engine
             scheduler.async { engine.pick(input, index) }
         }
@@ -298,6 +335,7 @@ public final class Composer {
 
     private func reset() {
         typed = ""
+        tail = ""
         shown = ""
         anchor = nil
         suggestions = []

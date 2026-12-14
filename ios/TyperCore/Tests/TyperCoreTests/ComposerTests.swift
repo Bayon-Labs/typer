@@ -12,6 +12,7 @@ final class FakeProxy: TextProxy {
     var scalarDelete = false  // hosts whose deleteBackward removes one scalar, not a cluster
     var contextNil = false  // hosts that never report context
     var doc: String { before + after }
+    var hasText: Bool { !doc.isEmpty }
     var markedText: String { String(before.suffix(marked)) }
 
     var documentContextBeforeInput: String? {
@@ -37,6 +38,8 @@ final class FakeProxy: TextProxy {
         }
         marked = max(0, marked - 1)
     }
+    /// The host empties the field itself, marked text and all (a Send button).
+    func clear() { before = ""; after = ""; marked = 0 }
     /// The user taps `n` characters to the left; the host keeps the marked text as plain text.
     func moveCaretLeft(_ n: Int) {
         marked = 0
@@ -59,6 +62,13 @@ final class Spy: Suggester {
         picks.append(input)
         engine.pick(input, index)
     }
+}
+
+/// A throwaway UserDefaults, so the saved EN mode never leaks between tests or into the app group.
+final class TestDefaults {
+    let name = "typer-tests-\(UUID())"
+    lazy var defaults = UserDefaults(suiteName: name)!
+    deinit { UserDefaults().removePersistentDomain(forName: name) }
 }
 
 /// Holds engine jobs and main hops until the test runs them, to play out any ordering.
@@ -85,7 +95,7 @@ final class ComposerTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         let cases = try XCTUnwrap(json["cases"] as? [[String: Any]])
         XCTAssertGreaterThan(cases.count, 30)
-        for c in cases {
+        for c in cases where (c["platforms"] as? [String])?.contains("ios") ?? true {
             let name = c["name"] as? String ?? "?"
             try XCTContext.runActivity(named: name) { _ in try FixtureRun(c, name: name).run() }
         }
@@ -98,11 +108,12 @@ final class LayoutTests: XCTestCase {
     let proxy = FakeProxy()
     var spy: Spy!
     var composer: Composer!
+    var store = TestDefaults()
 
     override func setUp() {
         spy = Spy(Engine(dataDir: ComposerTests.dataDir, userDir: userDir.path))
-        composer = Composer(engine: spy, proxy: proxy, scheduler: .immediate)
-        if composer.mode == "EN" { _ = composer.toggleMode() }  // mode is static: undo other tests
+        store = TestDefaults()
+        composer = Composer(engine: spy, proxy: proxy, scheduler: .immediate, defaults: store.defaults)
     }
 
     override func tearDown() { try? FileManager.default.removeItem(at: userDir) }
@@ -180,7 +191,7 @@ final class LayoutTests: XCTestCase {
     }
 
     func testStartsOnTheRememberedLayout() {
-        composer = Composer(engine: spy, proxy: proxy, scheduler: .immediate, layout: .khmer)
+        composer = Composer(engine: spy, proxy: proxy, scheduler: .immediate, layout: .khmer, defaults: store.defaults)
         XCTAssertEqual(composer.layout, .khmer)
         XCTAssertTrue(composer.key("ក"))
         XCTAssertEqual(proxy.doc, "ក")
@@ -206,6 +217,115 @@ final class LayoutTests: XCTestCase {
     }
 }
 
+/// The host clears the field (Send) and the EN mode that outlives the keyboard process.
+final class HostTests: XCTestCase {
+    let userDir = FileManager.default.temporaryDirectory.appendingPathComponent("typer-ios-\(UUID())")
+    let proxy = FakeProxy()
+    let store = TestDefaults()
+    var spy: Spy!
+
+    override func setUp() { spy = Spy(Engine(dataDir: ComposerTests.dataDir, userDir: userDir.path)) }
+    override func tearDown() { try? FileManager.default.removeItem(at: userDir) }
+
+    func make(usesMarkedText: Bool = true) -> Composer {
+        Composer(engine: spy, proxy: proxy, usesMarkedText: usesMarkedText, scheduler: .immediate, defaults: store.defaults)
+    }
+
+    func testSendClearingTheFieldDropsThePhrase() {
+        for (contextHasMarked, usesMarkedText) in [(true, true), (false, true), (true, false)] {
+            proxy.clear()
+            proxy.contextHasMarked = contextHasMarked
+            let composer = make(usesMarkedText: usesMarkedText)
+            for c in "knhom" { XCTAssertTrue(composer.key(String(c))) }
+            XCTAssertFalse(composer.textChanged())  // its own echo
+            proxy.clear()
+            XCTAssertTrue(composer.textChanged())
+            XCTAssertFalse(composer.isComposing)
+            XCTAssertEqual(proxy.doc, "")  // nothing re-inserted
+            XCTAssertTrue(composer.key("t"))
+            XCTAssertEqual(composer.typed, "t")
+            XCTAssertEqual(proxy.doc, "t")
+        }
+    }
+
+    func testClearedWithoutTextDidChangeStillStartsFresh() {
+        let composer = make()
+        for c in "knhom" { XCTAssertTrue(composer.key(String(c))) }
+        proxy.clear()
+        XCTAssertTrue(composer.key("t"))
+        XCTAssertEqual(proxy.doc, "t")
+    }
+
+    func testHostWithoutContextStillComposes() {
+        proxy.contextNil = true
+        let composer = make()
+        for c in "knhom" {
+            XCTAssertTrue(composer.key(String(c)))
+            XCTAssertFalse(composer.textChanged())
+        }
+        XCTAssertEqual(composer.typed, "knhom")
+        XCTAssertEqual(proxy.markedText, "knhom")
+    }
+
+    func testEmojiRidesAlongAfterThePhrase() {
+        let composer = make()
+        for c in "knhom " { XCTAssertTrue(composer.key(String(c))) }
+        XCTAssertTrue(composer.key("😀"))
+        XCTAssertTrue(composer.key("👍🏽"))
+        XCTAssertEqual(proxy.markedText, "knhom 😀👍🏽")
+        XCTAssertEqual(composer.typed, "knhom ")
+        XCTAssertFalse(composer.textChanged())  // its own echo
+        XCTAssertTrue(composer.backspace())  // one emoji at a time
+        XCTAssertEqual(proxy.markedText, "knhom 😀")
+        let picked = composer.suggestions.count > 1 ? 1 : 0
+        let choice = composer.suggestions[picked]
+        XCTAssertTrue(composer.candidateTapped(picked))
+        XCTAssertEqual(proxy.doc, choice + " 😀")
+        XCTAssertEqual(proxy.marked, 0)
+        XCTAssertEqual(spy.picks, ["knhom "])
+    }
+
+    func testAKeyAfterTheEmojiCommitsTheTopAndStartsAfresh() {
+        let composer = make()
+        for c in "knhom" { XCTAssertTrue(composer.key(String(c))) }
+        let top = composer.suggestions[0]
+        XCTAssertTrue(composer.key("😀"))
+        XCTAssertTrue(composer.key("t"))
+        XCTAssertEqual(proxy.doc, top + "😀t")
+        XCTAssertEqual(composer.typed, "t")
+        XCTAssertEqual(spy.picks, [])
+        XCTAssertTrue(composer.rawLatin())
+        for k in ["k", "😀", " "] where !composer.key(k) { proxy.insertText(k) }  // space after an emoji: commit, then a space
+        XCTAssertTrue(proxy.doc.hasSuffix("😀 "))
+        XCTAssertFalse(composer.isComposing)
+    }
+
+    func testEmojiCommitsFirstWithoutMarkedText() {
+        let composer = make(usesMarkedText: false)
+        for c in "knhom" { XCTAssertTrue(composer.key(String(c))) }
+        let top = composer.suggestions[0]
+        XCTAssertFalse(composer.key("😀"))  // the keyboard inserts it after the commit
+        proxy.insertText("😀")
+        XCTAssertEqual(proxy.doc, top + "😀")
+    }
+
+    func testEnglishModeSticksAcrossLaunches() {
+        let composer = make()
+        XCTAssertEqual(composer.mode, "ខ")
+        XCTAssertTrue(composer.toggleMode())
+        XCTAssertEqual(make().mode, "EN")  // a new keyboard process, another app
+        XCTAssertTrue(make().toggleMode())
+        XCTAssertEqual(composer.mode, "ខ")
+    }
+
+    func testForcedFieldsDontOverwriteTheSavedMode() {
+        let composer = make()
+        _ = composer.fieldTraitsChanged(secure: true, type: .text)
+        XCTAssertEqual(composer.mode, "EN")
+        XCTAssertEqual(make().mode, "ខ")
+    }
+}
+
 /// One fixture case: a fresh user dir, a fake field, the real engine behind a spy, the Composer in Khmer mode.
 private final class FixtureRun {
     let steps: [[String: Any]]
@@ -218,6 +338,7 @@ private final class FixtureRun {
     var published = 0
     var saved: [String: Any] = [:]
     var where_ = ""
+    let store = TestDefaults()
 
     init(_ c: [String: Any], name: String) {
         steps = c["steps"] as? [[String: Any]] ?? []
@@ -227,14 +348,14 @@ private final class FixtureRun {
     func make(dataDir: String = ComposerTests.dataDir, usesMarkedText: Bool = true) {
         spy = Spy(Engine(dataDir: dataDir, userDir: userDir.path))
         manual = nil
-        composer = Composer(engine: spy, proxy: proxy, usesMarkedText: usesMarkedText, scheduler: .immediate)
+        composer = Composer(engine: spy, proxy: proxy, usesMarkedText: usesMarkedText, scheduler: .immediate,
+                            defaults: store.defaults)
     }
 
     func run() throws {
         make()
         defer { try? FileManager.default.removeItem(at: userDir) }
         XCTAssertTrue(spy.engine.loaded, "no engine data: run python3 data/build.py")
-        if composer.mode == "EN" { _ = composer.toggleMode() }  // mode is static: undo other cases
         for (i, s) in steps.enumerated() {
             where_ = "\(name), step \(i + 1) \(s["op"] ?? "")"
             try step(s)
@@ -292,13 +413,13 @@ private final class FixtureRun {
         case "manual":
             let m = ManualScheduler()
             manual = m
-            composer = Composer(engine: spy, proxy: proxy, scheduler: m.scheduler)
+            composer = Composer(engine: spy, proxy: proxy, scheduler: m.scheduler, defaults: store.defaults)
             composer.onSuggestions = { [unowned self] in published += 1 }
         case "runEngine": manual!.runEngine(int("index"))
         case "runMain": manual!.runMain()
         case "runAll": manual!.runAll()
-        case "otherToggle": consumed = Composer(engine: spy, proxy: FakeProxy(), scheduler: .immediate).toggleMode()
-        case "otherMode": XCTAssertEqual(Composer(engine: spy, proxy: proxy, scheduler: .immediate).mode, str("expect"), where_)
+        case "otherToggle": consumed = Composer(engine: spy, proxy: FakeProxy(), scheduler: .immediate, defaults: store.defaults).toggleMode()
+        case "otherMode": XCTAssertEqual(Composer(engine: spy, proxy: proxy, scheduler: .immediate, defaults: store.defaults).mode, str("expect"), where_)
         case "setting": try settings.set(str("name"), bool("on"))
         case "writeUserFile":
             try FileManager.default.createDirectory(at: userDir, withIntermediateDirectories: true)
