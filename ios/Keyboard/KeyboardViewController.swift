@@ -234,6 +234,7 @@ final class KeyboardViewController: UIInputViewController {
                 onLatin: { [unowned self] in handle(composer.rawLatin()) },
                 onEnglishWord: { [unowned self] in englishWordTapped($0) },
                 onSlot: { [unowned self] in slotTapped() },
+                onClipboard: { [unowned self] in keyFeedback(); toggleClipboard() },
                 onEmoji: { [unowned self] in emojiPicked($0) },
                 onClip: { [unowned self] in clipPicked($0) },
                 onClearClips: { [unowned self] in keyFeedback(); clipList.clearAll(); model.clips = clipList.list(now: Date()); updateFresh() },
@@ -635,7 +636,7 @@ final class KeyboardViewController: UIInputViewController {
         model.typed = composer.typed
         model.suggestions = composer.suggestions
         if composer.typed.isEmpty { model.showAll = false }
-        if !model.clipboardAllowed || !composer.typed.isEmpty || !model.englishWords.isEmpty { model.showClipboard = false }
+        if !model.clipboardAllowed || !composer.typed.isEmpty || model.englishWords.contains(where: { !$0.isEmpty }) { model.showClipboard = false }  // a word being typed closes it
         model.mode = composer.mode
         model.layout = composer.layout
         model.layoutForced = composer.layoutForced

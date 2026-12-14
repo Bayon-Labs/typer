@@ -6,6 +6,7 @@ struct KeyboardView: View {
     let onLatin: () -> Void
     let onEnglishWord: (Int) -> Void
     let onSlot: () -> Void
+    let onClipboard: () -> Void
     let onEmoji: (String) -> Void
     let onClip: (String) -> Void
     let onClearClips: () -> Void
@@ -249,6 +250,10 @@ struct KeyboardView: View {
                 .background(i == 1 && fix ? RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.15)) : nil)  // neutral, like iOS
                 .contentShape(Rectangle())
                 .onTouchUp { if !word.isEmpty { onEnglishWord(i) } }
+            }
+            if model.clipboardAllowed {  // the same Clipboard button as the idle bar's, just left of the slot
+                barButton(Image(systemName: "clipboard").font(.system(size: 17)), style: model.showClipboard ? .mode : .switcher, onClipboard)
+                    .padding(.leading, 6)
             }
             slot.padding(.leading, 6)
         }
