@@ -86,16 +86,10 @@ final class ClipListTests: XCTestCase {
 
     func testUnpinReturnsToTopOfRecentWithFreshHour() {
         clips.add("a", now: t0); clips.pin("a", now: t0); clips.add("b", now: t0 + 1)
-        clips.unpin("a", now: t0 + 120)  // b is no longer the Fresh clip
+        clips.unpin("a", now: t0 + 120)
         XCTAssertEqual(texts(t0 + 123), ["a", "b"])
         XCTAssertEqual(clips.list(now: t0 + 123).map(\.isPinned), [false, false])
         XCTAssertEqual(texts(t0 + 120 + 3_601), [])
-    }
-
-    func testUnpinStaysBelowTheFreshClip() {
-        clips.add("a", now: t0); clips.pin("a", now: t0); clips.add("b", now: t0 + 1)
-        clips.unpin("a", now: t0 + 2)
-        XCTAssertEqual(texts(t0 + 3), ["b", "a"])
     }
 
     func testDeleteRemovesPinnedOrRecent() {
@@ -117,32 +111,6 @@ final class ClipListTests: XCTestCase {
 }
 
 extension ClipListTests {
-    func testFreshForAMinuteThenNot() {
-        clips.add("a", now: t0)
-        XCTAssertEqual(clips.fresh(now: t0 + 59)?.text, "a")
-        XCTAssertNil(clips.fresh(now: t0 + 60))
-    }
-
-    func testFreshIsTheNewestAndEndsOncePasted() {
-        clips.add("a", now: t0); clips.add("b", now: t0 + 1)
-        XCTAssertEqual(clips.fresh(now: t0 + 2)?.text, "b")
-        clips.markUsed("b", now: t0 + 3)
-        XCTAssertNil(clips.fresh(now: t0 + 4))  // not the older one either
-        clips.add("b", now: t0 + 5)  // copied again: fresh again
-        XCTAssertEqual(clips.fresh(now: t0 + 6)?.text, "b")
-    }
-
-    func testUsedSurvivesANewListOverTheSameStore() {
-        clips.add("a", now: t0); clips.markUsed("a", now: t0 + 1)
-        XCTAssertNil(ClipList(store: store).fresh(now: t0 + 2))
-    }
-
-    func testPinnedDuplicateIsNotFresh() {
-        clips.add("a", now: t0); clips.pin("a", now: t0 + 1)
-        clips.add("a", now: t0 + 2)
-        XCTAssertNil(clips.fresh(now: t0 + 3))
-    }
-
     func testWipeDeletesEverything() {
         clips.add("a", now: t0)
         clips.wipe()
@@ -165,15 +133,5 @@ extension ClipListTests {
         XCTAssertTrue(ClipSettings.isOn(nil))
         d.set(false, forKey: ClipSettings.key)
         XCTAssertFalse(ClipSettings.isOn(d))
-    }
-
-    func testUnpinnedClipIsNotFresh() {
-        let l = ClipList(store: InMemoryClipStore())
-        let t0 = Date(timeIntervalSince1970: 1000)
-        l.add("old", now: t0)
-        l.add("new", now: t0.addingTimeInterval(1))
-        l.pin("old", now: t0.addingTimeInterval(2))
-        l.unpin("old", now: t0.addingTimeInterval(3))
-        XCTAssertEqual(l.fresh(now: t0.addingTimeInterval(4))?.text, "new")
     }
 }

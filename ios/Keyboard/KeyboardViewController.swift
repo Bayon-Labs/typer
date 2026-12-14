@@ -46,10 +46,6 @@ final class KeyboardModel: ObservableObject {
     @Published var clips: [Clip] = []
     /// The Clipboard button may show: Full Access and not a password field (the bar still hides it while composing).
     var clipboardAllowed = false
-    /// The Fresh clip's text while the strip offers it.
-    @Published var fresh: String?
-    /// A copy was noticed under a minute ago but not read yet: the strip offers "Paste" without its text.
-    @Published var freshPending = false
     @Published var needsGlobe = false
     @Published var shift = Shift.off
     @Published var page = Page.letters
@@ -104,7 +100,7 @@ final class KeyboardModel: ObservableObject {
         let bar = !typed.isEmpty || !englishWords.isEmpty ? []
             : layout == .khmer ? KeyLayout.khmerPunctuation : mode == "EN" ? KeyLayout.englishPunctuation : KeyLayout.punctuation
         let all = KeyLayout.keys(width: width, page: page, upper: shift != .off, globe: needsGlobe, bar: bar,
-                                 khmer: layout == .khmer, clipboard: clipboardAllowed, fresh: fresh != nil || freshPending)
+                                 khmer: layout == .khmer, clipboard: clipboardAllowed)
         return showClipboard ? all.filter { $0.rect.minY < KeyLayout.rowsTop } : all  // the panel replaces the keys, the strip stays
     }
 
@@ -209,12 +205,13 @@ final class KeyboardViewController: UIInputViewController {
         hapticIntensity = [0, 0.3, 0.5, 0.7, 0.9][min(max(level, 0), 4)]
     }
 
-    /// The app's English typing switches, all on unless turned off; read as the keyboard appears.
-    private var autoCapOn = true, autoCorrectOn = true, predictiveOn = true, periodOn = true
+    /// The app's English typing switches (Auto-Capitalization and Auto-Correction start off); read as the keyboard appears.
+    private var autoCapOn = false, autoCorrectOn = false, predictiveOn = true, periodOn = true
     private func readTyping() {
         let d = UserDefaults(suiteName: "group.com.bayonlabs.typer")
-        func on(_ key: String) -> Bool { d?.object(forKey: key) as? Bool ?? true }
-        autoCapOn = on("autoCap"); autoCorrectOn = on("autoCorrect"); predictiveOn = on("predictive"); periodOn = on("periodShortcut")
+        func on(_ key: String, _ fallback: Bool = true) -> Bool { d?.object(forKey: key) as? Bool ?? fallback }
+        autoCapOn = on("autoCap", false); autoCorrectOn = on("autoCorrect", false)  // off until turned on in the app
+        predictiveOn = on("predictive"); periodOn = on("periodShortcut")
         model.capsLock = on("capsLock")
     }
 
@@ -233,14 +230,14 @@ final class KeyboardViewController: UIInputViewController {
                 onLatin: { [unowned self] in handle(composer.rawLatin()) },
                 onEnglishWord: { [unowned self] in englishWordTapped($0) },
                 onSlot: { [unowned self] in slotTapped() },
+                onClipboard: { [unowned self] in keyFeedback(); toggleClipboard() },
                 onEmoji: { [unowned self] in emojiPicked($0) },
                 onClip: { [unowned self] in clipPicked($0) },
-                onClearClips: { [unowned self] in keyFeedback(); clipList.clearAll(); model.clips = clipList.list(now: Date()); updateFresh() },
+                onClearClips: { [unowned self] in keyFeedback(); clipList.clearAll(); model.clips = clipList.list(now: Date()) },
                 onPinClip: { [unowned self] c in
                     keyFeedback()
                     if c.isPinned { clipList.unpin(c.text, now: Date()) } else { clipList.pin(c.text, now: Date()) }
                     model.clips = clipList.list(now: Date())
-                    updateFresh()
                 },
                 onHold: { [unowned self] in emojiHeld($0) },
                 onSearch: { [unowned self] in keyFeedback(); model.emojiQuery = ""; model.emojiSearching = true },
@@ -372,7 +369,6 @@ final class KeyboardViewController: UIInputViewController {
         _ = composer.fieldEnded()
         model.showEmoji = false; model.emojiSearching = false; model.emojiQuery = ""  // reopens on the letters
         model.showClipboard = false
-        freshTimer?.cancel()
         refresh()  // also restores the height
     }
 
@@ -413,7 +409,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         _ = composer.fieldTraitsChanged(secure: t.isSecureTextEntry ?? false, type: type)
         if clipboardOn { wiped = false } else if !wiped {  // switched off in the Companion app, or Full Access revoked: delete once
-            clipList.wipe(); model.clips = []; model.fresh = nil; model.freshPending = false; pendingAt = nil; wiped = true
+            clipList.wipe(); model.clips = []; pendingAt = nil; wiped = true
         }
         model.clipboardAllowed = clipboardOn && t.isSecureTextEntry != true
         wordsAllowed = type == .text && t.isSecureTextEntry != true && t.autocorrectionType != .no
@@ -436,7 +432,6 @@ final class KeyboardViewController: UIInputViewController {
         case .page: model.page = model.page == .letters ? .numbers : .letters
         case .emoji: openEmoji()
         case .clipboard: toggleClipboard()
-        case .fresh: if let t = model.fresh ?? readPending() { clipPicked(t) } else { updateFresh() }
         case .globe: advanceToNextInputMode()
         case .mode: modeTapped()
         case .slot: slotTapped()
@@ -471,7 +466,7 @@ final class KeyboardViewController: UIInputViewController {
         if model.showClipboard { model.showClipboard = false; return refresh(afterKey: true) }
         guard model.clipboardAllowed else { return }
         _ = composer.commitTop()
-        noticeCopy(); _ = readPending(); updateFresh()
+        noticeCopy(); readPending()
         model.clips = clipList.list(now: Date())
         model.showClipboard = true
         refresh(afterKey: true)
@@ -481,8 +476,6 @@ final class KeyboardViewController: UIInputViewController {
     private func clipPicked(_ text: String) {
         keyFeedback()
         textDocumentProxy.insertText(text)
-        clipList.markUsed(text, now: Date())
-        updateFresh()
         model.showClipboard = false
         refresh(afterKey: true)
     }
@@ -491,7 +484,6 @@ final class KeyboardViewController: UIInputViewController {
     /// the text (that triggers iOS's "Allow Paste" alert, #144), only notes that a new text copy is waiting; `readPending`
     /// reads it on the user's tap.
     private func noticeCopy() {
-        defer { updateFresh() }
         guard clipboardOn else { return }
         let board = UIPasteboard.general
         let count = board.changeCount
@@ -510,30 +502,13 @@ final class KeyboardViewController: UIInputViewController {
         set { UserDefaults.standard.set(newValue, forKey: "clip.pendingAt") }
     }
 
-    /// Reads the waiting copy (the user's intent: the alert may appear) into the list; returns its text, nil if none or denied.
-    private func readPending() -> String? {
-        guard clipboardOn, pendingAt != nil else { return nil }
+    /// Reads the waiting copy into the list on the user's tap of the Clipboard button (the "Allow Paste" alert may appear).
+    private func readPending() {
+        guard clipboardOn, pendingAt != nil else { return }
         pendingAt = nil
-        guard let text = UIPasteboard.general.string else { return nil }
-        clipList.add(text, now: Date())
-        return text
+        if let text = UIPasteboard.general.string { clipList.add(text, now: Date()) }
     }
 
-    /// Offers the waiting copy as "Paste", or the newest unpasted Clip, for its first minute; then back to punctuation.
-    private func updateFresh() {
-        let now = Date()
-        var age = pendingAt.map { now.timeIntervalSince($0) }
-        model.freshPending = model.clipboardAllowed && (age ?? .infinity) < ClipList.freshFor
-        let c = model.clipboardAllowed && !model.freshPending ? clipList.fresh(now: now) : nil
-        model.fresh = c?.text
-        if let c { age = now.timeIntervalSince(c.at) }
-        freshTimer?.cancel()
-        guard let age, model.freshPending || c != nil else { return }
-        let t = DispatchWorkItem { [weak self] in self?.updateFresh(); self?.refresh() }  // refresh redraws the strip without it
-        freshTimer = t
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ClipList.freshFor - age) + 0.1, execute: t)
-    }
-    private var freshTimer: DispatchWorkItem?
     private var englishTimer: DispatchWorkItem?
     private var wiped = false
 
@@ -634,7 +609,7 @@ final class KeyboardViewController: UIInputViewController {
         model.typed = composer.typed
         model.suggestions = composer.suggestions
         if composer.typed.isEmpty { model.showAll = false }
-        if !model.clipboardAllowed || !composer.typed.isEmpty || !model.englishWords.isEmpty { model.showClipboard = false }
+        if !model.clipboardAllowed || !composer.typed.isEmpty || model.englishWords.contains(where: { !$0.isEmpty }) { model.showClipboard = false }  // a word being typed closes it
         model.mode = composer.mode
         model.layout = composer.layout
         model.layoutForced = composer.layoutForced
@@ -657,11 +632,14 @@ extension KeyboardViewController {
     fileprivate func updateEnglishWords() {
         englishTimer?.cancel()
         guard englishOn, predictiveOn else { model.englishWords = []; model.correction = nil; return }
+        // the word bar stays up between words, like iOS: blank slots, never a flash to the punctuation bar
+        if model.englishWords.isEmpty { model.englishWords = [""] }
         let t = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let before = textDocumentProxy.documentContextBeforeInput
             let fix = autoCorrectOn ? AutoCorrect.correction(before: before, lexicon: lexicon, rejected: rejected, guess: Self.guess) : nil
-            let words = Self.englishWords(before: before, lexicon: lexicon, correction: fix)
+            let found = Self.englishWords(before: before, lexicon: lexicon, correction: fix)
+            let words = found.isEmpty ? [""] : found
             if words != model.englishWords { model.englishWords = words }
             if model.correction != fix { model.correction = fix }
         }

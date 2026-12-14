@@ -146,8 +146,8 @@ struct SetupView: View {
     @AppStorage("clipboardHistory", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var clipOn = true
     @AppStorage("haptic", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var haptic = 2  // 0 off ... 4 strong; the keyboard reads it
     // English typing switches, all on by default; the keyboard reads them as it appears
-    @AppStorage("autoCap", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCap = true
-    @AppStorage("autoCorrect", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCorrect = true
+    @AppStorage("autoCap", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCap = false
+    @AppStorage("autoCorrect", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCorrect = false
     @AppStorage("capsLock", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var capsLock = true
     @AppStorage("predictive", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var predictive = true
     @AppStorage("periodShortcut", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var period = true
