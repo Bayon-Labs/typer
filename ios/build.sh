@@ -75,8 +75,8 @@ fi
 
 # One command onto the plugged-in iPhone: sh ios/build.sh device
 (cd ios && xcodegen generate --quiet)
-ID=$(xcrun devicectl list devices 2>/dev/null | awk '/connected/ && /physical/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$/) { print $i; exit } }')
-[ -n "$ID" ] || { echo "no connected iPhone (plug in, unlock, trust this Mac)" >&2; exit 1; }
+ID=$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && (/connected/ || /available/) { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$/) { print $i; exit } }')
+[ -n "$ID" ] || { echo "no iPhone found (plug in or pair over Wi-Fi, unlock, trust this Mac)" >&2; exit 1; }
 xcodebuild -project ios/Typer.xcodeproj -scheme Typer -configuration Debug -destination "id=$ID" \
     -derivedDataPath "$OUT/derived" -allowProvisioningUpdates -allowProvisioningDeviceRegistration build -quiet
 xcrun devicectl device install app --device "$ID" "$OUT/derived/Build/Products/Debug-iphoneos/Typer.app"
