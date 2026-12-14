@@ -2,7 +2,9 @@
 
 <img src="docs/img/social.png" alt="Typing nh jg tv sala rean in Notes; Typer suggests ខ្ញុំចង់ទៅសាលារៀន" width="480">
 
-**Illustrated install guide with screenshots: <https://bayon-labs.github.io/typer/>**
+**Illustrated install guide with screenshots: <https://bayonlabs.pages.dev/typer/>**
+
+The guide lives on the Bayon Labs site, in the `Bayon-Labs/website` repo (`site/typer/`). `docs/` here only keeps the privacy pages and redirects from the old GitHub Pages address.
 
 Typer lets you type Khmer the way you already chat in Latin letters (Sing Khmer):
 
