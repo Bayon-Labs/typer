@@ -209,12 +209,13 @@ final class KeyboardViewController: UIInputViewController {
         hapticIntensity = [0, 0.3, 0.5, 0.7, 0.9][min(max(level, 0), 4)]
     }
 
-    /// The app's English typing switches, all on unless turned off; read as the keyboard appears.
-    private var autoCapOn = true, autoCorrectOn = true, predictiveOn = true, periodOn = true
+    /// The app's English typing switches (Auto-Capitalization and Auto-Correction start off); read as the keyboard appears.
+    private var autoCapOn = false, autoCorrectOn = false, predictiveOn = true, periodOn = true
     private func readTyping() {
         let d = UserDefaults(suiteName: "group.com.bayonlabs.typer")
-        func on(_ key: String) -> Bool { d?.object(forKey: key) as? Bool ?? true }
-        autoCapOn = on("autoCap"); autoCorrectOn = on("autoCorrect"); predictiveOn = on("predictive"); periodOn = on("periodShortcut")
+        func on(_ key: String, _ fallback: Bool = true) -> Bool { d?.object(forKey: key) as? Bool ?? fallback }
+        autoCapOn = on("autoCap", false); autoCorrectOn = on("autoCorrect", false)  // off until turned on in the app
+        predictiveOn = on("predictive"); periodOn = on("periodShortcut")
         model.capsLock = on("capsLock")
     }
 
@@ -657,11 +658,14 @@ extension KeyboardViewController {
     fileprivate func updateEnglishWords() {
         englishTimer?.cancel()
         guard englishOn, predictiveOn else { model.englishWords = []; model.correction = nil; return }
+        // the word bar stays up between words, like iOS: blank slots, never a flash to the punctuation bar
+        if model.englishWords.isEmpty { model.englishWords = [""] }
         let t = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let before = textDocumentProxy.documentContextBeforeInput
             let fix = autoCorrectOn ? AutoCorrect.correction(before: before, lexicon: lexicon, rejected: rejected, guess: Self.guess) : nil
-            let words = Self.englishWords(before: before, lexicon: lexicon, correction: fix)
+            let found = Self.englishWords(before: before, lexicon: lexicon, correction: fix)
+            let words = found.isEmpty ? [""] : found
             if words != model.englishWords { model.englishWords = words }
             if model.correction != fix { model.correction = fix }
         }

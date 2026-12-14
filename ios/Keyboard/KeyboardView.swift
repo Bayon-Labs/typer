@@ -230,7 +230,7 @@ struct KeyboardView: View {
     private var englishBar: some View {
         let w = model.englishWords
         let fix = w.count > 1 && w[1] == model.correction  // space or punctuation will type it: highlighted, as on iOS
-        // plain words between thin dividers; the best one in Typer's yellow (darker on light, to stay readable)
+        // plain words between thin dividers, all neutral like iOS; the autocorrect sits on a soft grey pill
         // always three equal slots, like iOS: the bar never reshapes as words come and go, the words just cross-fade
         return HStack(spacing: 0) {
             ForEach(0..<3, id: \.self) { i in
@@ -241,12 +241,12 @@ struct KeyboardView: View {
                         Text(i == 0 ? "\u{201C}\(word)\u{201D}" : word)
                             .font(.system(size: 17, weight: i == 1 ? .semibold : .regular))
                             .lineLimit(1).minimumScaleFactor(0.7)
-                            .foregroundColor(i == 1 ? fix ? KeyStyle.mode.foreground : KeyStyle.amber : .primary)
+                            .foregroundColor(.primary)
                             .id(word).transition(.opacity)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 36)
-                .background(i == 1 && fix ? RoundedRectangle(cornerRadius: 8).fill(KeyStyle.mode.background) : nil)
+                .background(i == 1 && fix ? RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.15)) : nil)  // neutral, like iOS
                 .contentShape(Rectangle())
                 .onTouchUp { if !word.isEmpty { onEnglishWord(i) } }
             }
