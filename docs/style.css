@@ -110,3 +110,4 @@ summary { cursor: pointer; font-weight: 700; }
 .toc a:hover { background: var(--yellow); color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
+.qr { display: block; width: 260px; max-width: 100%; height: auto; border-radius: 18px; }
