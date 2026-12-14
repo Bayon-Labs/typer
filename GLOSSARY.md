@@ -31,7 +31,7 @@ _Avoid_: clipboard item, clipboard history item
 
 **Pinned clip**: A Clip the user chose to keep; it does not expire and stays until the user unpins or deletes it.
 
-**Fresh clip**: The newest Clip, offered in the strip as a one-tap paste for a minute after the Keyboard first notices it, until pasted.
+**Fresh clip**: Android only (removed on iOS). The newest Clip, offered in the strip as a one-tap paste for a minute after the Keyboard first notices it, until pasted.
 _Avoid_: paste pill, paste suggestion
 
 **Keyboard**: The typing surface the user installs (iOS keyboard extension, Android input method, macOS input method).

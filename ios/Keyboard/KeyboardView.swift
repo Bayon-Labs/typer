@@ -106,7 +106,6 @@ struct KeyboardView: View {
         case .page: return Look(text: model.emojiSearching ? "ABC" : model.page == .letters ? "123" : model.layout == .khmer ? "កខគ" : "ABC", fontSize: 16)
         case .emoji: return Look(image: "face.smiling")
         case .clipboard: return Look(image: "clipboard", style: model.showClipboard ? .mode : .switcher, label: "Clipboard")  // a utility key like the layout switch; yellow while its panel is open
-        case .fresh: return Look(image: "clipboard", style: .letter, label: "Paste \(model.fresh ?? "")")  // drawn in keyView: icon and text
         case .backspace: return Look(image: "delete.left")
         case .globe: return Look(image: "globe")
         case .mode: return Look(text: model.mode, style: .mode, fontSize: 16)
@@ -127,18 +126,10 @@ struct KeyboardView: View {
     private func keyView(_ key: Key) -> some View {
         let l = look(key.action)
         let previewed = isPreviewed(key)
-        let bar = key.action == .fresh
         // light: letters press grey, function keys white; dark (every key one grey): any key presses lighter
         let pressedBackground = dynamic(light: KeyStyle.functionLight, dark: UIColor(white: 0.42, alpha: 1))
         return Group {
-            if key.action == .fresh {
-                HStack(spacing: 6) {
-                    Image(systemName: "clipboard").font(.system(size: 16))
-                    Text(model.fresh == nil ? "Paste" : (model.fresh ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")).font(.system(size: 16)).lineLimit(1).truncationMode(.tail)
-                }
-                .foregroundColor(l.style.foreground).padding(.horizontal, 8)
-                .accessibilityElement(children: .ignore).accessibilityLabel(l.label ?? "")
-            } else if let text = l.text {
+            if let text = l.text {
                 Text(text).font(.system(size: l.fontSize)).foregroundColor(l.style.foreground)
                     .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 2)  // shrinks to fit: េះ draws as េ◌◌ះ
             } else if let image = l.image {
@@ -149,14 +140,9 @@ struct KeyboardView: View {
         }
         .opacity(model.trackpad ? 0 : 1)  // the trackpad blanks the labels, not the key shapes
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(isPressed(key) && !previewed ? pressedBackground : bar ? Color.clear : l.style.background)
+        .background(isPressed(key) && !previewed ? pressedBackground : l.style.background)
         .cornerRadius(8)  // as round as the bar buttons
         .opacity(model.trackpad ? 0.6 : 1)
-        .overlay {  // the Fresh clip reads like an iOS QuickType suggestion: plain text between thin dividers
-            if bar {
-                HStack { divider; Spacer(); divider }
-            }
-        }
         .opacity(key.action == .mode && !model.canToggle || key.action == .slot && model.layoutForced ? 0.4 : 1)  // dimmed when the mode is forced (password, email, number) or a Phrase is open
     }
 
