@@ -54,6 +54,19 @@ final class KeyLayoutTests: XCTestCase {
         XCTAssertEqual(KeyLayout.hit(CGPoint(x: z.rect.minX + 1, y: z.rect.midY), in: letters, likely: ["x": 9.0])?.action, .char("z"))
     }
 
+    func testFitShrinksRowsIntoAShortView() {
+        let khmer = KeyLayout.keys(width: w, page: .letters, upper: false, globe: true, bar: KeyLayout.khmerPunctuation, khmer: true)
+        XCTAssertEqual(KeyLayout.fit(khmer, height: KeyLayout.khmerHeight), khmer)  // fits: untouched
+        let fitted = KeyLayout.fit(khmer, height: KeyLayout.height)  // iOS kept the Latin height
+        XCTAssertEqual(fitted.filter { $0.rect.minY < KeyLayout.rowsTop }, khmer.filter { $0.rect.minY < KeyLayout.rowsTop })  // bar stays
+        let space = key(.space, in: fitted).rect
+        XCTAssertEqual(space.maxY, KeyLayout.height - 4, accuracy: 0.001)
+        XCTAssertEqual(key(.char("១"), in: fitted).rect.minY, KeyLayout.rowsTop)  // first row keeps its top
+        // what's drawn is what's hit: the space row's middle hits space, the row above stays above it
+        XCTAssertEqual(KeyLayout.hit(CGPoint(x: space.midX, y: space.midY), in: fitted)?.action, .space)
+        XCTAssertLessThan(key(.char("ខ"), in: fitted).rect.maxY, space.minY)
+    }
+
     func testOutsideTheViewStillResolves() {
         XCTAssertNotNil(KeyLayout.hit(CGPoint(x: -50, y: 9999), in: letters))
         XCTAssertNil(KeyLayout.hit(.zero, in: []))

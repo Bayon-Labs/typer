@@ -117,6 +117,20 @@ public enum KeyLayout {
         return out
     }
 
+    /// `keys` in a view only `height` tall: iOS doesn't always give the keyboard the height it asked for (it keeps the
+    /// old one after a Khmer/Latin switch, or drops a change made mid-resize). The key rows (below the bar) then shrink
+    /// toward their top so the bottom row, with space, stays inside; the bar keys stay put. Fits already: unchanged.
+    public static func fit(_ keys: [Key], height: CGFloat) -> [Key] {
+        let rows = keys.filter { $0.rect.minY >= rowsTop }
+        guard let top = rows.map(\.rect.minY).min(), let bottom = rows.map(\.rect.maxY).max(), bottom + 4 > height else { return keys }
+        let s = max(0, height - 4 - top) / (bottom - top)
+        return keys.map { k in
+            guard k.rect.minY >= rowsTop else { return k }
+            let r = CGRect(x: k.rect.minX, y: top + (k.rect.minY - top) * s, width: k.rect.width, height: k.rect.height * s)
+            return Key(action: k.action, rect: r, longPress: k.longPress)
+        }
+    }
+
     /// The key containing the point, else the nearest by distance to its rect: no dead zones in gaps or at the edges.
     public static func hit(_ p: CGPoint, in keys: [Key]) -> Key? {
         func dist(_ r: CGRect) -> CGFloat {

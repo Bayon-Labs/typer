@@ -95,7 +95,10 @@ final class KeyboardModel: ObservableObject {
     typealias Page = KeyPage
 
     /// The one layout both the drawn keys and the touch layer use; empty while the all-Suggestions panel replaces the keys.
-    func keys(width: CGFloat) -> [Key] {
+    /// `height`: the view's real height, which iOS may leave short of `self.height` (see KeyLayout.fit).
+    func keys(width: CGFloat, height: CGFloat = .infinity) -> [Key] { KeyLayout.fit(unfitted(width: width), height: height) }
+
+    private func unfitted(width: CGFloat) -> [Key] {
         if emojiSearching { return searchKeys(width: width) }
         if showEmoji || showAll && !typed.isEmpty { return [] }
         let bar = !typed.isEmpty || !englishWords.isEmpty ? []
@@ -151,6 +154,7 @@ private final class ClickInputView: UIInputView, UIInputViewAudioFeedback {
     override init(frame: CGRect, inputViewStyle: UIInputView.Style) {
         super.init(frame: frame, inputViewStyle: inputViewStyle)
         isMultipleTouchEnabled = true  // a second finger may land before the first lifts
+        allowsSelfSizing = true  // sized by our height constraint, not a fixed system height that outranks it
     }
     required init?(coder: NSCoder) { fatalError() }
 }
@@ -259,7 +263,7 @@ final class KeyboardViewController: UIInputViewController {
         ])
         let layer = touchLayer
         layer.translatesAutoresizingMaskIntoConstraints = false
-        layer.keys = { [unowned self] in model.keys(width: $0) }
+        layer.keys = { [unowned self] in model.keys(width: $0, height: $1) }
         layer.press = { [unowned self] in keyFeedback() }
         layer.fire = { [unowned self] in fire($0) }
         layer.pressedChanged = { [unowned self] in if model.pressed != $0 { model.pressed = $0 } }
@@ -303,7 +307,7 @@ final class KeyboardViewController: UIInputViewController {
         ])
         model.tipShownChanged = { [unowned self] in
             contentTop.constant = model.tipInset
-            heightConstraint.constant = model.height
+            updateHeight()
         }
         heightConstraint = view.heightAnchor.constraint(equalToConstant: model.height)
         heightConstraint.priority = UILayoutPriority(999)
@@ -328,7 +332,27 @@ final class KeyboardViewController: UIInputViewController {
     /// iOS can drop a height change made while the keyboard was resizing or off screen: re-assert it on every layout.
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
-        if heightConstraint != nil, heightConstraint.constant != model.height { heightConstraint.constant = model.height }
+        if heightConstraint != nil { updateHeight() }
+    }
+
+    /// A dropped change leaves the constant right but the view the old height, so re-asserting the constant does
+    /// nothing: laid out short or tall, ask again on the next turn, once until it fits (no loop if iOS insists).
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if abs(view.bounds.height - model.height) <= 0.5 { retriedHeight = nil; return }
+        guard view.window != nil, retriedHeight != model.height else { return }
+        retriedHeight = model.height
+        DispatchQueue.main.async { [weak self] in self?.updateHeight(force: true) }
+    }
+    private var retriedHeight: CGFloat?
+
+    /// Sets the height constraint to `model.height`; `force` re-activates it so the host re-reads it even if unchanged.
+    private func updateHeight(force: Bool = false) {
+        if heightConstraint.constant != model.height { heightConstraint.constant = model.height }
+        guard force else { return }
+        heightConstraint.isActive = false
+        heightConstraint.isActive = true
+        view.setNeedsLayout()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -340,6 +364,7 @@ final class KeyboardViewController: UIInputViewController {
         traitsChanged()
         noticeCopy()
         refresh()
+        updateHeight(force: true)  // the constraint was made in viewDidLoad, before the host had sized the view
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -416,7 +441,7 @@ final class KeyboardViewController: UIInputViewController {
         case .mode: modeTapped()
         case .slot: slotTapped()
         }
-        heightConstraint.constant = model.height
+        updateHeight()
     }
 
     /// While searching, keys edit the query only; return and ABC go back to the grid.
@@ -622,7 +647,7 @@ final class KeyboardViewController: UIInputViewController {
         model.slotChecked()
         let idle = !model.showEmoji && !model.emojiSearching && !model.showClipboard && !model.showAll && model.page == .letters
         model.updateTip(Tip.Context(idle: idle, composing: !composer.typed.isEmpty, suggestions: composer.suggestions.count, sing: composer.layout == .sing))
-        heightConstraint.constant = model.height
+        updateHeight()
     }
 }
 
