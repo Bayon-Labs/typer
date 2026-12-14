@@ -63,7 +63,7 @@ struct EmojiPanel: View {
         label().foregroundColor(KeyStyle.function.foreground)
             .frame(width: KeyLayout.slotWidth, height: 36)
             .background(KeyStyle.function.background)
-            .cornerRadius(5)
+            .cornerRadius(8)
             .accessibilityAddTraits(.isButton)
     }
 }

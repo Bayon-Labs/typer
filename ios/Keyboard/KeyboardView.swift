@@ -150,7 +150,7 @@ struct KeyboardView: View {
         .opacity(model.trackpad ? 0 : 1)  // the trackpad blanks the labels, not the key shapes
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(isPressed(key) && !previewed ? pressedBackground : bar ? Color.clear : l.style.background)
-        .cornerRadius(5)
+        .cornerRadius(8)  // as round as the bar buttons
         .opacity(model.trackpad ? 0.6 : 1)
         .overlay {  // the Fresh clip reads like an iOS QuickType suggestion: plain text between thin dividers
             if bar {
