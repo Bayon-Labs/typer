@@ -7,6 +7,7 @@ final class ProxyAdapter: TextProxy {
     private let proxy: () -> UITextDocumentProxy
     init(_ proxy: @escaping () -> UITextDocumentProxy) { self.proxy = proxy }
     var documentContextBeforeInput: String? { proxy().documentContextBeforeInput }
+    var hasText: Bool { proxy().hasText }
     func setMarkedText(_ text: String) {
         proxy().setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
     }
@@ -228,7 +229,9 @@ final class KeyboardViewController: UIInputViewController {
                 onSearch: { [unowned self] in keyFeedback(); model.emojiQuery = ""; model.emojiSearching = true },
                 onGlobe: { [unowned self] in advanceToNextInputMode() },
                 onLetters: { [unowned self] in keyFeedback(); model.showEmoji = false; model.page = .letters; refresh() },  // refresh: back to the layout's height
-                onDelete: { [unowned self] in keyFeedback(); textDocumentProxy.deleteBackward() }))  // a grapheme, ZWJ emoji included
+                onDelete: { [unowned self] in  // a grapheme, ZWJ emoji included; mid-phrase the Composer's
+                    keyFeedback(); handle(composer.backspace(), else: { textDocumentProxy.deleteBackward() })
+                }))
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
         hosting.view.backgroundColor = .clear
         hosting.view.clipsToBounds = true  // nothing left drawn outside when the height shrinks (Khmer layout -> Latin)
@@ -411,10 +414,9 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// Commits the top Suggestion (no learning) and swaps the keys for the Emoji panel.
+    /// Swaps the keys for the Emoji panel. An open Phrase stays open: picked emoji ride along after it.
     private func openEmoji() {
         guard let catalog = emojiCatalog else { return }
-        _ = composer.commitTop()
         model.emojiSections = catalog.sections
         model.emojiTones = { [unowned catalog] in catalog.tones(for: $0) }
         model.emojiDisplay = { [unowned catalog] in catalog.display($0) }

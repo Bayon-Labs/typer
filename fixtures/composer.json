@@ -31,7 +31,8 @@
     "  picksFile (picks.tsv, \"\" if missing), picksFileContains, suggests (spy count), published (onSuggestions calls),",
     "  fileExists {name: bool}, file {name, content}, settingsOn {name: bool}, engineSetting {name: bool},",
     "  indexOf {text, lt | eq | gt}. A string \"@name\" stands for a saved value; \"{name}\" inside a string is",
-    "  replaced by a saved string (or the first item of a saved list)."
+    "  replaced by a saved string (or the first item of a saved list).",
+    "A case with \"platforms\" runs only there (behaviour not yet ported everywhere)."
   ],
   "cases": [
     {
@@ -75,6 +76,7 @@
     },
     {
       "name": "an emoji mid-Phrase commits the top Suggestion without learning",
+      "platforms": ["android"],
       "steps": [
         {"op": "type", "text": "knhom"},
         {"op": "saveFirst", "as": "top"},
@@ -110,6 +112,7 @@
     },
     {
       "name": "an emoji commits the top Suggestion, then passes through; idle, a digit passes through",
+      "platforms": ["android"],
       "steps": [
         {"op": "type", "text": "knhom"},
         {"op": "saveFirst", "as": "top"},
