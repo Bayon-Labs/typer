@@ -262,8 +262,8 @@ struct SetupView: View {
     private func credit(_ copy: Copy) -> some View {
         VStack(spacing: 4) {
             Text(copy.madeBy).font(.system(size: 13)).foregroundColor(.muted)
-            Link("sokchhunlynel@gmail.com", destination: URL(string: "mailto:sokchhunlynel@gmail.com")!)
-                .font(.system(size: 13, weight: .semibold)).tint(.yellow)
+            Text(verbatim: "sokchhunlynel@gmail.com")  // plain text, no mailto: the link drew spam
+                .font(.system(size: 13)).foregroundColor(.muted).textSelection(.enabled)
             Link("nelsokchhunly.vercel.app", destination: URL(string: "https://nelsokchhunly.vercel.app/")!)
                 .font(.system(size: 13, weight: .semibold)).tint(.yellow)
         }
