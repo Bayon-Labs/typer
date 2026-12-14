@@ -154,6 +154,7 @@ final class KeyboardViewController: UIInputViewController {
     private let haptic = UIImpactFeedbackGenerator(style: .light)  // at half intensity: as soft as Apple's keyboard
     private let model = KeyboardModel()
     private var lexicon: [String] = []  // iOS's extra words for keyboards: contact names, text replacements
+    private let touchLayer = TouchLayer()
     private var wordsAllowed = false  // English word suggestions: plain text fields that allow autocorrection
     private lazy var clipList: ClipList = {
         // the Keyboard's own sandbox, no App Group: nothing else can read it
@@ -240,7 +241,7 @@ final class KeyboardViewController: UIInputViewController {
             hosting.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hosting.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        let layer = TouchLayer()
+        let layer = touchLayer
         layer.translatesAutoresizingMaskIntoConstraints = false
         layer.keys = { [unowned self] in model.keys(width: $0) }
         layer.press = { [unowned self] in keyFeedback() }
@@ -547,6 +548,7 @@ final class KeyboardViewController: UIInputViewController {
         let english = composer.layout == .sing && composer.mode == "EN"
         let before = english ? textDocumentProxy.documentContextBeforeInput : nil  // only English needs it: skip the IPC read
         model.englishWords = english && wordsAllowed ? Self.englishWords(before: before, lexicon: lexicon) : []
+        touchLayer.likely = english && wordsAllowed ? Self.nextLetters(before: before) : [:]
         model.typed = composer.typed
         model.suggestions = composer.suggestions
         if composer.typed.isEmpty { model.showAll = false }
@@ -581,6 +583,21 @@ extension KeyboardViewController {
     }
 
     private static let checker = UITextChecker()
+
+    /// The word being typed's likely next letters, from iOS's English completions, the first ones weighing most.
+    /// No word yet: no bias.
+    static func nextLetters(before: String?) -> [String: Double] {
+        guard let before else { return [:] }
+        let word = String(before.reversed().prefix { $0.isLetter || $0 == "'" }.reversed())
+        guard !word.isEmpty else { return [:] }
+        let range = NSRange(location: 0, length: (word as NSString).length)
+        var out: [String: Double] = [:]
+        for (i, c) in (checker.completions(forPartialWordRange: range, in: word, language: "en_US") ?? []).prefix(20).enumerated() {
+            guard c.count > word.count else { continue }
+            out[String(c[c.index(c.startIndex, offsetBy: word.count)]).lowercased(), default: 0] += 1 / Double(i + 1)
+        }
+        return out
+    }
 
     /// [typed, best, second] from iOS's English dictionary (and your contacts and text replacements), or [] if no help.
     /// Completions, most likely first; a spelling fix only when nothing completes the word.
