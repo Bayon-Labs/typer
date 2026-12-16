@@ -143,22 +143,6 @@ public enum KeyLayout {
         }
         return keys.min { dist($0.rect) < dist($1.rect) }
     }
-
-    /// `hit`, but a letter touch near its key's edge goes to a likelier neighbouring letter, like Apple's keyboard
-    /// growing the likely next letters. `likely`: lowercased letter -> weight, empty for no bias. The key's middle
-    /// (inset `edge` of its size each side) always gets the key; a neighbour counts if within `edge` of its size plus a gap.
-    public static func hit(_ p: CGPoint, in keys: [Key], likely: [String: Double], edge: CGFloat = 0.3) -> Key? {
-        guard let k = hit(p, in: keys) else { return nil }
-        func weight(_ k: Key) -> Double? { if case .char(let c) = k.action { likely[c.lowercased()] ?? 0 } else { nil } }
-        let r = k.rect, ex = r.width * edge, ey = r.height * edge
-        guard !likely.isEmpty, let own = weight(k), !r.insetBy(dx: ex, dy: ey).contains(p) else { return k }
-        let near = keys.filter { n in
-            let dx = max(n.rect.minX - p.x, 0, p.x - n.rect.maxX), dy = max(n.rect.minY - p.y, 0, p.y - n.rect.maxY)
-            return dx <= ex + gap && dy <= ey + rowGap
-        }
-        let best = near.compactMap { n in weight(n).map { (n, $0) } }.max { $0.1 < $1.1 }
-        return best.map { $0.1 > own ? $0.0 : k } ?? k
-    }
 }
 
 /// A held key's long-press panel: the key's own text then its list, one cell each, in a row above the key. Cell 0
