@@ -216,6 +216,7 @@ final class KeyboardViewController: UIInputViewController {
         predictiveOn = on("predictive"); periodOn = on("periodShortcut")
         model.capsLock = on("capsLock")
         model.numberRow = on("numberRow", false)
+        composer.doubleSpacePick = on("doubleSpacePick")
     }
 
     private func keyFeedback() {

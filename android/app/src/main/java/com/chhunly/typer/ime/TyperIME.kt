@@ -287,6 +287,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
         view?.haptics = HapticsChoice.get(this)
         autoCapOn = KeyboardPrefs.autoCap(this)
         doubleSpaceOn = KeyboardPrefs.doubleSpace(this)
+        composer.doubleSpacePick = KeyboardPrefs.doubleSpacePick(this)
         view?.keySound = KeyboardPrefs.keySound(this)
         view?.numberRow = KeyboardPrefs.numberRow(this)
         view?.heightScale = KeyboardPrefs.height(this).scale

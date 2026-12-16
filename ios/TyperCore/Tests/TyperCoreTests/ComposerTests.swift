@@ -311,7 +311,7 @@ final class HostTests: XCTestCase {
         XCTAssertTrue(composer.key(" "))  // double space inserts the top, the space already rode along
         XCTAssertEqual(proxy.doc, top + "😀 ")
         XCTAssertFalse(composer.isComposing)
-        XCTAssertEqual(spy.picks, [])
+        XCTAssertEqual(spy.picks, ["knhom"])
     }
 
     func testDoubleSpaceInsertsTheTopSuggestion() {
@@ -322,7 +322,7 @@ final class HostTests: XCTestCase {
         XCTAssertEqual(proxy.doc, top + " ")
         XCTAssertEqual(proxy.marked, 0)
         XCTAssertFalse(composer.isComposing)
-        XCTAssertEqual(spy.picks, [])
+        XCTAssertEqual(spy.picks, ["knhom tov "])  // learned like a tap
         XCTAssertFalse(composer.key(" "))  // idle space passes through
     }
 
@@ -447,6 +447,7 @@ private final class FixtureRun {
         case "otherToggle": consumed = Composer(engine: spy, proxy: FakeProxy(), scheduler: .immediate, defaults: store.defaults).toggleMode()
         case "otherMode": XCTAssertEqual(Composer(engine: spy, proxy: proxy, scheduler: .immediate, defaults: store.defaults).mode, str("expect"), where_)
         case "setting": try settings.set(str("name"), bool("on"))
+        case "doubleSpacePick": composer.doubleSpacePick = bool("on")
         case "writeUserFile":
             try FileManager.default.createDirectory(at: userDir, withIntermediateDirectories: true)
             try str("content").write(to: userDir.appendingPathComponent(str("name")), atomically: true, encoding: .utf8)

@@ -26,7 +26,7 @@ public enum Tip: String, CaseIterable {
 
     public func text(khmer: Bool) -> String {
         switch self {
-        case .pick: return khmer ? "ចុចពាក្យពណ៌លឿង ដើម្បីដាក់ជាខ្មែរ" : "Tap the yellow word to put it in Khmer"
+        case .pick: return khmer ? "ចុចពាក្យដែលបានណែនាំ ដើម្បីដាក់ជាខ្មែរ" : "Tap the suggestion to put it in Khmer"
         case .list: return khmer ? "ចុចលេខ ដើម្បីមើលពាក្យផ្សេងទៀត" : "Tap the number to see more choices"
         case .layout: return khmer ? "ចុច កខគ ដើម្បីវាយអក្សរខ្មែរផ្ទាល់" : "Tap កខគ to type Khmer letters directly"
         case .mode: return khmer ? "ចុច ខ ដើម្បីវាយអង់គ្លេស" : "Tap ខ to type English"

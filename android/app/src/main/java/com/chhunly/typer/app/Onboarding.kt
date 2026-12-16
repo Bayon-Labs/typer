@@ -64,9 +64,10 @@ import kotlinx.coroutines.launch
 /** A Keyboard screenshot (720 x 468, taken from the Keyboard itself) and the ring round what to look at, in fractions. */
 private class Shot(@DrawableRes val image: Int, val ring: Rect)
 
-/** One per tour page, in Copy.tour's order: the yellow word, the count, កខគ, the ខ key. */
+/** One per tour page, in Copy.tour's order: the yellow word, the space bar, the count, កខគ, the ខ key. */
 private val tourShots = listOf(
     Shot(R.drawable.onboard_compose, Rect(0.011f, 0.017f, 0.686f, 0.175f)),
+    Shot(R.drawable.onboard_compose, Rect(0.347f, 0.803f, 0.750f, 0.961f)),
     Shot(R.drawable.onboard_compose, Rect(0.703f, 0.017f, 0.836f, 0.175f)),
     Shot(R.drawable.onboard_idle, Rect(0.833f, 0.017f, 0.986f, 0.175f)),
     Shot(R.drawable.onboard_idle, Rect(0.250f, 0.803f, 0.333f, 0.961f)),

@@ -8,7 +8,7 @@ enum class Tip {
     data class Context(val idle: Boolean, val composing: Boolean, val suggestions: Int, val sing: Boolean)
 
     fun text(khmer: Boolean): String = when (this) {
-        PICK -> if (khmer) "ចុចពាក្យពណ៌លឿង ដើម្បីដាក់ជាខ្មែរ" else "Tap the yellow word to put it in Khmer"
+        PICK -> if (khmer) "ចុចពាក្យដែលបានណែនាំ ដើម្បីដាក់ជាខ្មែរ" else "Tap the suggestion to put it in Khmer"
         LIST -> if (khmer) "ចុចលេខ ដើម្បីមើលពាក្យផ្សេងទៀត" else "Tap the number to see more choices"
         LAYOUT -> if (khmer) "ចុច កខគ ដើម្បីវាយអក្សរខ្មែរផ្ទាល់" else "Tap កខគ to type Khmer letters directly"
         MODE -> if (khmer) "ចុច ខ ដើម្បីវាយអង់គ្លេស" else "Tap ខ to type English"
