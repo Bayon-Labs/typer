@@ -84,12 +84,14 @@
       ]
     },
     {
-      "name": "an emoji mid-Phrase commits the top Suggestion without learning",
-      "platforms": ["android"],
+      "name": "an emoji mid-Phrase rides along after it; backspace takes one emoji off; it commits with the Phrase",
       "steps": [
-        {"op": "type", "text": "knhom"},
+        {"op": "type", "text": "knhom "},
         {"op": "saveFirst", "as": "top"},
-        {"op": "type", "text": "😀", "expect": {"doc": "{top}😀", "marked": 0, "picks": []}}
+        {"op": "key", "text": "😀", "consumed": true},
+        {"op": "key", "text": "👍🏽", "consumed": true, "expect": {"markedText": "knhom 😀👍🏽", "typed": "knhom ", "isComposing": true}},
+        {"op": "backspace", "expect": {"markedText": "knhom 😀", "typed": "knhom "}},
+        {"op": "commitTop", "consumed": true, "expect": {"doc": "{top} 😀", "marked": 0, "isComposing": false, "picks": []}}
       ]
     },
     {
@@ -120,13 +122,13 @@
       ]
     },
     {
-      "name": "an emoji commits the top Suggestion, then passes through; idle, a digit passes through",
-      "platforms": ["android"],
+      "name": "after an emoji, space rides along and a second one commits; any other key commits the top first",
       "steps": [
         {"op": "type", "text": "knhom"},
         {"op": "saveFirst", "as": "top"},
-        {"op": "type", "text": "😀", "expect": {"doc": "{top}😀", "marked": 0}},
-        {"op": "type", "text": "2", "expect": {"doc": "{top}😀2"}}
+        {"op": "type", "text": "😀 ", "expect": {"markedText": "knhom😀 ", "isComposing": true}},
+        {"op": "type", "text": " ", "expect": {"doc": "{top}😀 ", "marked": 0, "isComposing": false}},
+        {"op": "type", "text": "knhom😀t", "expect": {"doc": "{top}😀 {top}😀t", "markedText": "t", "typed": "t"}}
       ]
     },
     {
@@ -245,6 +247,15 @@
         {"op": "proxy", "contextNil": true},
         {"op": "type", "text": "knhom"},
         {"op": "textChanged", "consumed": false, "expect": {"markedText": "knhom"}}
+      ]
+    },
+    {
+      "name": "without Marked text: an emoji commits the top Suggestion, then goes in",
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "type", "text": "knhom"},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "key", "text": "😀", "consumed": false, "expect": {"doc": "{top}", "isComposing": false}}
       ]
     },
     {

@@ -86,6 +86,12 @@ class Composer(
         private set
     val isComposing get() = typed.isNotEmpty()
 
+    /** Emoji (and spaces after them) typed mid-Phrase, one entry per key: they ride along after it and commit with it. */
+    private val tail = mutableListOf<String>()
+
+    /** What the marked text shows: the Phrase, then its emoji tail. */
+    val marked get() = typed + tail.joinToString("")
+
     /** Where in [typed] keys go: its end, unless the caret was moved inside the Phrase (marked text only). */
     var caret = 0
         private set
@@ -122,6 +128,19 @@ class Composer(
     /** A typed character: letter, `'`, space, punctuation, digit, emoji, ... */
     fun key(text: String): Boolean {
         if (passingThrough()) return false
+        // Marked text only: the fallback deletes one character per ASCII letter, so there emoji still commit.
+        if (isComposing && usesMarkedText && caret == typed.length && text.isNotEmpty() &&
+            text.none { it.code < 128 || it in '\u1780'..'\u17FF' }) {
+            tail += text
+            write(marked, final = false)
+            return true
+        }
+        if (text == " " && tail.isNotEmpty()) {
+            if (tail.last() == " ") commit(0, learn = false)  // double space: insert the top Suggestion (the space is in the tail)
+            else { tail += " "; write(marked, final = false) }  // space after an emoji rides along; the Phrase stays open
+            return true
+        }
+        if (tail.isNotEmpty()) commit(0, learn = false)  // a key after the emoji starts afresh, like after a commit
         if (text.codePointCount(0, text.length) != 1) return otherKey()
         val c = text[0]
         val starting = !isComposing
@@ -158,6 +177,11 @@ class Composer(
 
     fun backspace(): Boolean {
         if (passingThrough() || !isComposing) return false
+        if (tail.isNotEmpty()) {
+            tail.removeAt(tail.lastIndex)
+            write(marked, final = false)  // the Phrase is unchanged: no new suggestions
+            return true
+        }
         if (caret == 0) return true  // the caret is at the Phrase's start: nothing of it to delete
         typed = typed.removeRange(caret - 1, caret)
         caret--
@@ -170,7 +194,9 @@ class Composer(
      * The Phrase stays, keys and backspace work there. False when the Phrase can't hold a caret (no marked text).
      */
     fun caretMoved(position: Int): Boolean {
-        if (!isComposing || !usesMarkedText || passthrough || position !in 0..typed.length) return false
+        if (!isComposing || !usesMarkedText || passthrough) return false
+        if (tail.isNotEmpty()) return position == marked.length  // with emoji after it, the caret stays at the end
+        if (position !in 0..typed.length) return false
         caret = position
         return true
     }
@@ -200,7 +226,7 @@ class Composer(
     /** The abc control: insert the Phrase exactly as typed, learn nothing. */
     fun rawLatin(): Boolean {
         if (passingThrough() || !isComposing) return false
-        write(typed, final = true)
+        write(marked, final = true)
         return true
     }
 
@@ -235,7 +261,7 @@ class Composer(
      */
     fun leaveKhmer(): Left? {
         if (passingThrough() || !isComposing) return null
-        val latin = typed
+        val latin = marked
         val written = commit(0, learn = false) ?: return null
         return Left(latin, written).also { lastLeft = it }
     }
@@ -246,7 +272,7 @@ class Composer(
 
     /** Take a [leaveKhmer] back: `latin` is the Phrase again, caret at its end, over the editor's composing region. */
     fun resume(latin: String): Boolean {
-        if (passthrough || isComposing || latin.isEmpty() || !usesMarkedText) return false
+        if (passthrough || isComposing || latin.isEmpty() || !usesMarkedText || latin.any { it.code >= 128 }) return false
         typed = latin
         caret = latin.length
         anchor = null
@@ -259,10 +285,10 @@ class Composer(
      * never report it, and a false "moved" would end every Phrase after one letter.
      */
     private fun stillAfterPhrase(): Boolean {
-        if (usesMarkedText) proxy.caretAfterMarkedText(typed)?.let { return it }
+        if (usesMarkedText) proxy.caretAfterMarkedText(marked)?.let { return it }
         val before = proxy.documentContextBeforeInput ?: return true
         if (!usesMarkedText) return before.endsWith(shown)
-        return before.endsWith(typed) || before == anchor  // the host may or may not count marked text
+        return before.endsWith(marked) || before == anchor  // the host may or may not count marked text
     }
 
     /** Focus left the field or the Keyboard was hidden: keep the Phrase as typed. */
@@ -311,11 +337,14 @@ class Composer(
             scheduler.sync { suggestions = engine.suggest(input, 9) }
             suggestionsFor = input
         }
-        if (index !in suggestions.indices) return if (write(input, final = true)) input else null
+        val after = tail.joinToString("")
+        if (index !in suggestions.indices) return (input + after).takeIf { write(it, final = true) }
         val chosen = suggestions[index]
-        if (!write(chosen, final = true)) return null
+        val gap = if (after.isNotEmpty() && input.endsWith(' ') && !chosen.endsWith(' ')) " " else ""  // "knhom 😀" -> "ខ្ញុំ 😀"
+        val written = chosen + gap + after
+        if (!write(written, final = true)) return null
         if (learn) scheduler.async { engine.pick(input, index) }
-        return chosen
+        return written
     }
 
     /** Leave the Phrase in the document as it stands (Latin), no learning. */
@@ -354,6 +383,7 @@ class Composer(
 
     private fun reset() {
         typed = ""
+        tail.clear()
         caret = 0
         shown = ""
         anchor = null

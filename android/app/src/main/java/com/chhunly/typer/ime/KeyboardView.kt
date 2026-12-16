@@ -109,7 +109,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         val layoutLocked: Boolean = false,
         /** Glide typing is on: English mode, the letters, a plain text field. */
         val glide: Boolean = false,
-        /** After a glide: the bar shows the glided word first (yellow), then its alternatives, none in quotes. */
+        /** After a glide: the bar shows the glided word first, then its alternatives, none in quotes. */
         val glided: Boolean = false,
         /** Clipboard history is open in the keys' place; [clips] newest first. */
         val clipboard: Boolean = false,
@@ -341,6 +341,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
      * within one orientation, so a 0 falls back to the last real value seen in this orientation.
      */
     private fun navInset(): Int {
+        if (systemReserves) return 0
         val now = maxOf(dispatchedInset, windowInset())
         val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (now > 0) {
@@ -348,6 +349,24 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             return now
         }
         return lastReal[if (portrait) 0 else 1]
+    }
+
+    /**
+     * Some builds (Vivo, Android 12, 3-button) already place the Keyboard's window above the navigation bar while
+     * still reporting the bar's inset: adding it again left a blank row under the keys. Once laid out, if the view
+     * ends at or above the bar, the system reserves it and the Keyboard adds nothing.
+     */
+    private var systemReserves = false
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (bottomInset == 0 || systemReserves || Build.VERSION.SDK_INT < 30) return
+        val screenBottom = context.getSystemService(WindowManager::class.java)?.currentWindowMetrics?.bounds?.bottom ?: return
+        val at = IntArray(2).also { getLocationOnScreen(it) }
+        if (at[1] + height <= screenBottom - bottomInset) {  // ponytail: latched per process, a rotation keeps it
+            systemReserves = true
+            post { requestLayout() }
+        }
     }
 
     /** The last non-zero inset per orientation (portrait, landscape), kept while the Keyboard's process lives. */
@@ -658,6 +677,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
                 drawLabel(canvas, label, cx, cy, size, fg, alpha, onBaseline = a.text.length == 1 && !khmerPage)
                 if (key.long == KeyAction.Settings) drawIcon(canvas, R.drawable.ic_settings, r.right - px(9f), r.top + px(9f), theme.onSurfaceVariant, 11f)
                 if (key.long == KeyAction.Emoji) drawIcon(canvas, R.drawable.ic_emoji, cx, r.top + px(12f), fg, 14f)  // Gboard's comma: emoji on top
+                if (key.hint == ",") drawLabel(canvas, ",", cx, r.top + px(12f), 16f, fg, bold = true)  // the period's comma, on top the same way
                 // hints drawn as on Gboard: the top row's digits, and every alternate on the Khmer layout (not accents)
                 key.hint?.takeIf { khmerPage || it[0].isDigit() }?.let { hint ->
                     val it = KeyLayout.label(hint).removePrefix("\u25CC")
@@ -774,12 +794,11 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         is StripAction.Word -> state.words.getOrNull(a.index)?.let { if (a.index == 0 && !state.glided) "“$it”" else it } ?: ""
     }
 
-    /** Typer yellow: the top Suggestion (or the Phrase itself until Suggestions arrive) and the best English word. */
-    private fun emphasised(a: StripAction) = (a is StripAction.Suggestion && a.index == 0) ||
-        (a is StripAction.Word && a.index == (if (state.glided) 0 else 1))
+    /** Typer yellow: the top Suggestion (or the Phrase itself until Suggestions arrive). English words stay neutral, as on iOS. */
+    private fun emphasised(a: StripAction) = a is StripAction.Suggestion && a.index == 0
 
     /**
-     * The strip, as on iOS: pills. The top Suggestion (and the best English word) is Typer yellow with ink text in the
+     * The strip, as on iOS: pills. The top Suggestion is Typer yellow with ink text in the
      * regular weight; abc,
      * the expand control, the other words and the punctuation keys sit on the function-key colour.
      */
@@ -792,12 +811,13 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             val (bg, fg) = when {
                 a == StripAction.Layout -> theme.layout to theme.onLayout  // its own look: not a punctuation key, not ខ
                 a == StripAction.Clipboard && state.clipboard -> theme.mode to theme.onMode  // open: yellow, like a selected tab
+                a == StripAction.Clipboard -> theme.layout to theme.onLayout  // a utility key like the layout switch, as on iOS
                 yellow -> theme.mode to theme.onMode
                 else -> theme.functionKey to theme.onFunction
             }
             val dim = a == StripAction.Layout && state.layoutLocked && !state.khmerLayout
             fill.color = bg
-            if (dim) fill.alpha = 102
+            if (dim) fill.alpha = fill.alpha * 2 / 5
             canvas.drawRoundRect(r, radius, radius, fill)
             fill.alpha = 255
             if (stripDown == slot) {  // pressed: the state layer, as on the keys

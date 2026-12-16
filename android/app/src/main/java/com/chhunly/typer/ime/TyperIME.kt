@@ -385,12 +385,12 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
      */
     private fun leavePhrase(selStart: Int, selEnd: Int, spanStart: Int, spanEnd: Int) {
         val ic = currentInputConnection
-        if (ic == null || !composer.isComposing || spanStart < 0 || spanEnd - spanStart != composer.typed.length) {
+        if (ic == null || !composer.isComposing || spanStart < 0 || spanEnd - spanStart != composer.marked.length) {
             composer.textChanged()
             return
         }
         ic.beginBatchEdit()
-        val latin = composer.typed
+        val latin = composer.marked
         if (composer.textChanged(khmer = true) && !composer.isComposing) {
             val khmer = composer.lastLeft?.takeIf { it.latin == latin }?.khmer ?: latin
             val delta = khmer.length - latin.length
@@ -402,7 +402,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
             val a = map(selStart)
             val b = map(selEnd)
             ic.setSelection(a, b)
-            if (khmer != latin) undo = Undo(latin, khmer, spanStart, a, b)
+            if (khmer != latin && latin.all { it.code < 128 }) undo = Undo(latin, khmer, spanStart, a, b)
         }
         ic.endBatchEdit()
     }
@@ -415,7 +415,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
     private fun caretInPhrase(selStart: Int, selEnd: Int, spanStart: Int, spanEnd: Int): Boolean {
         if (!composer.isComposing) return false
         val inSpan = spanStart >= 0 && selStart == selEnd && selStart in spanStart..spanEnd &&
-            spanEnd - spanStart == composer.typed.length
+            spanEnd - spanStart == composer.marked.length
         val at = selStart - spanStart
         val live = inSpan && (at == composer.caret || currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)
             ?.let { t -> t.selectionStart == t.selectionEnd && t.startOffset + t.selectionStart == selStart } == true)
@@ -851,14 +851,14 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
     private fun leaveByDrag(left: Boolean) {
         val ic = currentInputConnection ?: return
         val start = proxy.composeStart
-        if (start < 0 || proxy.composeEnd - start != composer.typed.length) return  // span unknown: stay at the edge
+        if (start < 0 || proxy.composeEnd - start != composer.marked.length) return  // span unknown: stay at the edge
         ic.beginBatchEdit()
         val gone = composer.leaveKhmer()
         if (gone != null) {
             val caret = if (left) start else start + gone.khmer.length
             ic.setSelection(caret, caret)
             dragCaret = caret
-            if (gone.khmer != gone.latin) undo = Undo(gone.latin, gone.khmer, start, caret, caret)
+            if (gone.khmer != gone.latin && gone.latin.all { it.code < 128 }) undo = Undo(gone.latin, gone.khmer, start, caret, caret)
         }
         ic.endBatchEdit()
         dragOver = 0

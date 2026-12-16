@@ -102,7 +102,7 @@ object KeyLayout {
     )
 
     /** Long press on the period: more punctuation in text fields, domain endings in email and URL fields. */
-    private val PERIOD_MORE = listOf(".", "!", "?", ",", ";", ":", "'", "\"", "-")
+    private val PERIOD_MORE = listOf(",", ".", "!", "?", ";", ":", "'", "\"", "-")
     private val DOMAINS = listOf(".", ".com", ".net", ".org", ".edu")
 
     /** The idle strip's keys: Khmer punctuation in Khmer mode, the common English ones in English mode (as iOS). */
@@ -165,8 +165,8 @@ object KeyLayout {
 
     /**
      * The bottom row in Gboard's order and widths (hundredths of a key). With the language key (`mode`: Typer's
-     * Sing/English switch, a yellow ខ/EN key as on iOS): ?123 150, comma 100 (emoji on its long press, as Gboard does
-     * when the language key is shown), ខ/EN 100 (Typer's settings on its long press), space 475, period 100, return 150.
+     * Sing/English switch, a yellow ខ/EN key as on iOS): ?123 150, emoji 100 (in email and URL fields @ or / with emoji
+     * on its long press; the comma is the period's hint and long press), ខ/EN 100 (Typer's settings on its long press), space 475, period 100, return 150.
      * Without it (the Khmer layout, like Gboard's Khmer): ?123, comma (settings on long press), emoji, space, period,
      * return.
      */
@@ -176,14 +176,18 @@ object KeyLayout {
             FieldKind.URL -> "/"
             FieldKind.TEXT -> ","
         }
-        class Slot(val a: KeyAction, val weight: Float, val style: KeyStyle, val more: List<String> = emptyList(), val long: KeyAction? = null)
+        class Slot(val a: KeyAction, val weight: Float, val style: KeyStyle, val more: List<String> = emptyList(), val long: KeyAction? = null, val hint: String? = null)
         val slots = buildList {
             add(Slot(KeyAction.Page, 150f, KeyStyle.FUNCTION))
-            if (punctuation) add(Slot(KeyAction.Text(comma), 100f, KeyStyle.FUNCTION, long = if (mode) KeyAction.Emoji else KeyAction.Settings))
+            // text fields with the ខ/EN key: emoji is the key (the comma is on the period's long press); email and URL keep @ and /
+            if (punctuation && mode && field == FieldKind.TEXT) add(Slot(KeyAction.Emoji, 100f, KeyStyle.FUNCTION))
+            else if (punctuation) add(Slot(KeyAction.Text(comma), 100f, KeyStyle.FUNCTION, long = if (mode) KeyAction.Emoji else KeyAction.Settings))
             if (mode) add(Slot(KeyAction.Mode, 100f, KeyStyle.MODE, long = KeyAction.Settings))
             else add(Slot(KeyAction.Emoji, 100f, KeyStyle.FUNCTION))
             add(Slot(KeyAction.Space, 475f, KeyStyle.LETTER))
-            if (punctuation) add(Slot(KeyAction.Text("."), 100f, KeyStyle.FUNCTION, if (field == FieldKind.TEXT) PERIOD_MORE else DOMAINS))
+            // text fields: the period holds the comma (hint in the corner; a long press released in place types it)
+            if (punctuation) add(Slot(KeyAction.Text("."), 100f, KeyStyle.FUNCTION, if (field == FieldKind.TEXT) PERIOD_MORE else DOMAINS,
+                hint = if (field == FieldKind.TEXT) "," else null))
             add(Slot(KeyAction.Return, 150f, KeyStyle.ACTION))
         }
         val top = m.rowsTop + m.bottomRow * m.pitch
@@ -191,7 +195,7 @@ object KeyLayout {
         var x = m.margin
         for (sl in slots) {
             val w = sl.weight * unit
-            out.add(Key(sl.a, Box(x, top, w, m.keyHeight), sl.style, null, sl.more, sl.long))
+            out.add(Key(sl.a, Box(x, top, w, m.keyHeight), sl.style, sl.hint, sl.more, sl.long))
             x += w + m.gap
         }
     }
