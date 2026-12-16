@@ -81,6 +81,26 @@ final class KeyLayoutTests: XCTestCase {
         }
     }
 
+    func testNumberRowPutsOneToZeroAboveTheLettersOnlyOnTheSingLettersPage() {
+        let ks = KeyLayout.keys(width: w, page: .letters, upper: false, globe: true, bar: KeyLayout.punctuation, numberRow: true)
+        let one = ks.first { $0.action == .char("1") }!, q = ks.first { $0.action == .char("q") }!
+        XCTAssertEqual(one.rect.minY, KeyLayout.rowsTop)
+        XCTAssertEqual(q.rect.minY, KeyLayout.rowsTop + KeyLayout.keyHeight + KeyLayout.rowGap)
+        XCTAssertEqual(one.rect.minX, q.rect.minX)
+        XCTAssertLessThanOrEqual(ks.map(\.rect.maxY).max()!, KeyLayout.khmerHeight)
+        XCTAssertGreaterThan(ks.map(\.rect.maxY).max()!, KeyLayout.height)  // it needs the taller keyboard
+        XCTAssertTrue(q.longPress.isEmpty)  // the row has the digits: no long press
+        let plainQ = KeyLayout.keys(width: w, page: .letters, upper: true, globe: true, bar: []).first { $0.action == .char("Q") }!
+        XCTAssertEqual(plainQ.longPress, ["1"])  // without the row, q holds 1, shift or not
+        XCTAssertEqual(LongPressPanel(key: plainQ, width: w).start, 1)  // and letting go in place types it
+        let khmerKey = KeyLayout.keys(width: w, page: .letters, upper: false, globe: true, bar: [], khmer: true).first { !$0.longPress.isEmpty }!
+        XCTAssertEqual(LongPressPanel(key: khmerKey, width: w).start, 0)  // other panels start on the key's own text
+        for (page, khmer) in [(KeyPage.numbers, false), (.letters, true)] {  // the 123 page and the Khmer layout: no extra row
+            let plain = KeyLayout.keys(width: w, page: page, upper: false, globe: true, bar: [], khmer: khmer)
+            XCTAssertEqual(KeyLayout.keys(width: w, page: page, upper: false, globe: true, bar: [], khmer: khmer, numberRow: true), plain)
+        }
+    }
+
     func testShiftShowsUppercaseGlobeIsOptionalBarHasSixPunctuationKeys() {
         let up = KeyLayout.keys(width: w, page: .letters, upper: true, globe: false, bar: [])
         XCTAssertTrue(up.contains { $0.action == .char("Q") })
@@ -180,15 +200,17 @@ final class KeyLayoutTests: XCTestCase {
         XCTAssertEqual(KhmerKeys.optionLabel(for: "៑"), "៑")
     }
 
-    func testOnlyKhmerLettersHaveLongPress() {
+    func testOnlyKhmerLettersAndTheSingTopRowHaveLongPress() {
         let base = KeyLayout.keys(width: w, page: .letters, upper: false, globe: true, bar: [], khmer: true)
         let shift = KeyLayout.keys(width: w, page: .letters, upper: true, globe: true, bar: [], khmer: true)
         XCTAssertEqual(key(.char("ឪ"), in: base).longPress, ["ឧ", "ឱ", "ឳ", "ឩ", "ឨ"])
         XCTAssertEqual(key(.char("!"), in: shift).longPress, ["\u{200D}"])
         XCTAssertEqual(key(.char("ក"), in: base).longPress, [])
-        for page in [KeyPage.letters, .numbers, .symbols] {  // Sing pages have ( ) ! % too
+        for page in [KeyPage.numbers, .symbols] {  // Sing pages have ( ) ! % too
             XCTAssertTrue(KeyLayout.keys(width: w, page: page, upper: false, globe: true, bar: []).allSatisfy(\.longPress.isEmpty))
         }
+        let sing = KeyLayout.keys(width: w, page: .letters, upper: false, globe: true, bar: [])
+        XCTAssertEqual(sing.filter { !$0.longPress.isEmpty }.map(\.longPress), (0..<10).map { [String(($0 + 1) % 10)] })  // q–p: 1–0
         let khmerNumbers = KeyLayout.keys(width: w, page: .numbers, upper: false, globe: true, bar: [], khmer: true)
         XCTAssertTrue(khmerNumbers.allSatisfy(\.longPress.isEmpty))
     }

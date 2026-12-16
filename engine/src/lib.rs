@@ -831,6 +831,11 @@ mod tests {
         assert_eq!(e.suggest("nhe nhai mes bro", 1)[0].text, "រញ៉េរញ៉ៃម្ល៉េះ bro");
         assert_eq!(e.suggest("cha", 1)[0].text, "ឆា");
         assert_eq!(e.suggest("jg tv", 1)[0].text, "ចង់ទៅ");
+        // jg is ចង់ or ចឹង (or ជាង): ចឹង stays on the list; jeng is ចឹង
+        assert!(e.suggest("jg", 3).iter().any(|s| s.text == "ចឹង"));
+        assert_eq!(e.suggest("jeng", 1)[0].text, "ចឹង");
+        assert_eq!(e.suggest("jeng loar", 1)[0].text, "ចឹងល្អ");
+        assert!(e.suggest("jg loar", 9).iter().any(|s| s.text == "ចឹងល្អ"));
     }
 
     #[test]

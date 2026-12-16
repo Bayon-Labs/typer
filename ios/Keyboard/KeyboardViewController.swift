@@ -76,6 +76,7 @@ final class KeyboardModel: ObservableObject {
     var autoCap = AutoCap.Kind.sentences
     /// The app's Caps Lock setting: a quick second shift tap locks.
     var capsLock = true
+    var numberRow = false  // the app's Number row switch (off by default: one row taller): 1–0 above the Sing letters
     /// The user set shift by hand since the last key; auto-cap leaves it alone until a key is typed.
     var shiftChosen = false
     private var lastShiftTap = Date.distantPast
@@ -100,7 +101,7 @@ final class KeyboardModel: ObservableObject {
         let bar = !typed.isEmpty || !englishWords.isEmpty ? []
             : layout == .khmer ? KeyLayout.khmerPunctuation : mode == "EN" ? KeyLayout.englishPunctuation : KeyLayout.punctuation
         let all = KeyLayout.keys(width: width, page: page, upper: shift != .off, globe: needsGlobe, bar: bar,
-                                 khmer: layout == .khmer, clipboard: clipboardAllowed)
+                                 khmer: layout == .khmer, clipboard: clipboardAllowed, numberRow: numberRow)
         return showClipboard ? all.filter { $0.rect.minY < KeyLayout.rowsTop } : all  // the panel replaces the keys, the strip stays
     }
 
@@ -121,8 +122,9 @@ final class KeyboardModel: ObservableObject {
         }
     }
 
-    /// The Khmer layout's letters take one row more; the Emoji panel (and its search) always has that height.
-    var height: CGFloat { (showEmoji || layout == .khmer && page == .letters ? KeyLayout.khmerHeight : KeyLayout.height) + tipInset }
+    /// The Khmer layout's letters, and the letters with the number row, take one row more; the Emoji panel (and its
+    /// search) always has that height.
+    var height: CGFloat { (showEmoji || (layout == .khmer || numberRow) && page == .letters ? KeyLayout.khmerHeight : KeyLayout.height) + tipInset }
 
     /// The bar's rightmost slot: abc keeps the Latin while composing; idle, it switches layouts.
     var slotLabel: String { typed.isEmpty && layout == .sing ? "កខគ" : "abc" }
@@ -213,6 +215,7 @@ final class KeyboardViewController: UIInputViewController {
         autoCapOn = on("autoCap", false); autoCorrectOn = on("autoCorrect", false)  // off until turned on in the app
         predictiveOn = on("predictive"); periodOn = on("periodShortcut")
         model.capsLock = on("capsLock")
+        model.numberRow = on("numberRow", false)
     }
 
     private func keyFeedback() {

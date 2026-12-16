@@ -14,3 +14,5 @@
 កំពុង=pg
 ហា=hea
 ហ៊ា=hea
+ចឹង=jeng,jg
+ល្អ=loar
