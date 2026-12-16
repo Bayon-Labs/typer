@@ -337,14 +337,18 @@ class Composer(
             scheduler.sync { suggestions = engine.suggest(input, 9) }
             suggestionsFor = input
         }
-        val after = tail.joinToString("")
-        if (index !in suggestions.indices) return (input + after).takeIf { write(it, final = true) }
-        val chosen = suggestions[index]
-        val gap = if (after.isNotEmpty() && input.endsWith(' ') && !chosen.endsWith(' ')) " " else ""  // "knhom 😀" -> "ខ្ញុំ 😀"
-        val written = chosen + gap + after
+        if (index !in suggestions.indices) return (input + tail.joinToString("")).takeIf { write(it, final = true) }
+        val written = withTail(suggestions[index])
         if (!write(written, final = true)) return null
         if (learn) scheduler.async { engine.pick(input, index) }
         return written
+    }
+
+    /** What a Suggestion writes: itself, then the emoji tail ("knhom 😀" -> "ខ្ញុំ 😀"). The strip shows this too. */
+    fun withTail(choice: String): String {
+        if (tail.isEmpty()) return choice
+        val gap = if (typed.endsWith(' ') && !choice.endsWith(' ')) " " else ""
+        return choice + gap + tail.joinToString("")
     }
 
     /** Leave the Phrase in the document as it stands (Latin), no learning. */

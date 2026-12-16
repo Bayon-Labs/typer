@@ -466,7 +466,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
             mode = composer.mode,
             canToggle = composer.canToggle,
             typed = composer.typed,
-            suggestions = composer.suggestions,
+            suggestions = composer.suggestions.map(composer::withTail),  // with the emoji riding along, as they go in
             words = words,
             showAll = showAll,
             returnKind = returnKind,
