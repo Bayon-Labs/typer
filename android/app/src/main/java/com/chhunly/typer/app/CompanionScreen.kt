@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -139,10 +140,17 @@ fun CompanionScreen(khmer: Boolean, onKhmerChange: (Boolean) -> Unit) {
                     ThemeCard(copy)
                     VibrationCard(copy)
                     FontCard(copy)
-                    PrefSwitch(copy.autoCapTitle, copy.autoCapDetail, KeyboardPrefs::autoCap, KeyboardPrefs::setAutoCap)
-                    PrefSwitch(copy.doubleSpaceTitle, copy.doubleSpaceDetail, KeyboardPrefs::doubleSpace, KeyboardPrefs::setDoubleSpace)
-                    PrefSwitch(copy.numberRowTitle, copy.numberRowDetail, KeyboardPrefs::numberRow, KeyboardPrefs::setNumberRow)
-                    PrefSwitch(copy.keySoundTitle, copy.keySoundDetail, KeyboardPrefs::keySound, KeyboardPrefs::setKeySound)
+                    Card {  // as iOS: the switches share one card, a divider between rows
+                        Column {
+                            PrefSwitch(copy.autoCapTitle, copy.autoCapDetail, KeyboardPrefs::autoCap, KeyboardPrefs::setAutoCap)
+                            RowDivider()
+                            PrefSwitch(copy.doubleSpaceTitle, copy.doubleSpaceDetail, KeyboardPrefs::doubleSpace, KeyboardPrefs::setDoubleSpace)
+                            RowDivider()
+                            PrefSwitch(copy.numberRowTitle, copy.numberRowDetail, KeyboardPrefs::numberRow, KeyboardPrefs::setNumberRow)
+                            RowDivider()
+                            PrefSwitch(copy.keySoundTitle, copy.keySoundDetail, KeyboardPrefs::keySound, KeyboardPrefs::setKeySound)
+                        }
+                    }
                     HeightCard(copy)
                     ResetLearningCard(copy)
                 }
@@ -481,7 +489,7 @@ private fun FontCard(copy: Copy) {
 private fun PrefSwitch(title: String, detail: String, get: (Context) -> Boolean, set: (Context, Boolean) -> Unit) {
     val context = LocalContext.current
     var on by remember { mutableStateOf(get(context)) }
-    SwitchCard(title, detail, on) {
+    SwitchRow(title, detail, on) {
         on = it
         set(context, it)
     }
@@ -497,39 +505,42 @@ private fun HeightCard(copy: Copy) {
     }
 }
 
-/** A setting that is on or off: title, detail and a switch in Typer yellow; the whole row toggles it. */
+/** A setting that is on or off: title, detail and a compact iOS-style switch in Typer yellow; the whole row toggles it. */
 @Composable
-private fun SwitchCard(title: String, detail: String, on: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(title: String, detail: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Card {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Txt(title, 17, weight = FontWeight.SemiBold)
-                Txt(detail, 15, color = colors.onSurfaceVariant)
-            }
-            Switch(
-                checked = on,
-                onCheckedChange = null,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = TyperYellow,
-                    checkedThumbColor = TyperInk,
-                    checkedBorderColor = TyperInk,
-                    uncheckedTrackColor = Color.Transparent,
-                    uncheckedThumbColor = colors.onSurfaceVariant,
-                    uncheckedBorderColor = colors.outline,
-                ),
-            )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Txt(title, 16, weight = FontWeight.SemiBold)
+            Txt(detail, 14, color = colors.onSurfaceVariant)
         }
+        Switch(
+            checked = on,
+            onCheckedChange = null,
+            thumbContent = {},  // keeps the thumb full size when off, as on iOS
+            modifier = Modifier.scale(0.8f),
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = TyperYellow,
+                checkedThumbColor = Color.White,
+                checkedBorderColor = Color.Transparent,
+                uncheckedTrackColor = colors.onSurfaceVariant.copy(alpha = 0.3f),
+                uncheckedThumbColor = Color.White,
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
     }
 }
+
+@Composable
+private fun RowDivider() = HorizontalDivider(Modifier.padding(start = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 
 /** A setting with a few options: title, detail, and a segmented row with the chosen option in Typer yellow. */
 @Composable
@@ -542,7 +553,7 @@ private fun ChoiceCard(title: String, detail: String, options: List<String>, sel
                 Txt(detail, 15, color = colors.onSurfaceVariant)
             }
             options.forEachIndexed { i, option ->
-                HorizontalDivider(Modifier.padding(start = 14.dp), color = colors.onSurfaceVariant.copy(alpha = 0.2f))
+                RowDivider()
                 Row(
                     Modifier
                         .fillMaxWidth()

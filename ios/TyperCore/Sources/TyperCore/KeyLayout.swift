@@ -31,7 +31,7 @@ public enum KeyLayout {
     public static let rowsTop: CGFloat = barTop + barHeight + 6
     /// Candidate bar + gap + four rows: the controller sizes the keyboard to exactly this.
     public static let height: CGFloat = rowsTop + 4 * keyHeight + 3 * rowGap + 4
-    /// The Khmer layout's letters: one row more.
+    /// The Khmer layout's letters, and the letters with the number row: one row more.
     public static let khmerHeight: CGFloat = height + keyHeight + rowGap
     public static let slotWidth: CGFloat = 52
 
@@ -46,8 +46,10 @@ public enum KeyLayout {
     /// `bar`: the idle candidate bar's punctuation keys, then the slot; empty while composing. `upper`: letters page
     /// with shift on (the Khmer layout: its shift layer). `khmer`: the Khmer layout, 4 rows of 12 letters and no ខ/EN key.
     /// `clipboard`: the Clipboard button just left of the slot on the idle bar (the caller hides it without Full Access and in password fields).
+    /// `numberRow`: 1–0 in a row of their own above the Sing letters (the Khmer layout has its digits already); without
+    /// it, q–p hold them on a long press instead.
     public static func keys(width w: CGFloat, page: KeyPage, upper: Bool, globe: Bool, bar: [String],
-                            khmer: Bool = false, clipboard: Bool = false) -> [Key] {
+                            khmer: Bool = false, clipboard: Bool = false, numberRow: Bool = false) -> [Key] {
         let inner = w - 2 * margin
         let kw = (inner - 9 * gap) / 10
         let fw = (inner - 7 * kw - 8 * gap) / 2  // function key beside the letters of row 3
@@ -82,9 +84,14 @@ public enum KeyLayout {
             }
         }
 
+        let digits = numberRow && page == .letters && !khmerLetters
+        if digits {
+            for (j, c) in numbers[0].enumerated() { add(.char(String(c)), margin + CGFloat(j) * (kw + gap), rowsTop, kw) }
+        }
+
         let rows = [letters, numbers, symbols][page.rawValue]
         for i in 0..<3 where !khmerLetters {
-            let y = rowsTop + CGFloat(i) * (keyHeight + rowGap)
+            let y = rowsTop + CGFloat(i + (digits ? 1 : 0)) * (keyHeight + rowGap)
             let chars = Array(rows[i])
             var x = margin
             if i == 2 {
@@ -93,15 +100,16 @@ public enum KeyLayout {
             }
             if i == 1 && page == .letters { x += (kw + gap) / 2 }
             let cw = i == 2 && page != .letters ? (inner - 2 * fw - 6 * gap) / 5 : kw
-            for c in chars {
+            for (j, c) in chars.enumerated() {
                 let s = String(c)
-                add(.char(page == .letters && upper ? s.uppercased() : s), x, y, cw)
+                let digit = page == .letters && i == 0 && !digits ? [String(Array(numbers[0])[j])] : []
+                add(.char(page == .letters && upper ? s.uppercased() : s), x, y, cw, longPress: digit)
                 x += cw + gap
             }
             if i == 2 { add(.backspace, x, y, fw) }
         }
 
-        let y = rowsTop + (khmerLetters ? 4 : 3) * (keyHeight + rowGap)
+        let y = rowsTop + (khmerLetters || digits ? 4 : 3) * (keyHeight + rowGap)
         var x = margin
         func fixed(_ a: KeyAction, _ f: CGFloat) { add(a, x, y, kw * f); x += kw * f + gap }
         fixed(.page, 1.35)
@@ -161,6 +169,8 @@ public struct LongPressPanel: Equatable {
     public let options: [String]
     /// `cells[i]` shows `options[i]`.
     public let cells: [CGRect]
+    /// The option picked when the finger lets go without sliding: a top-row letter's digit (as on Gboard), else the key's own text.
+    public var start: Int { options.count == 2 && options[1].count == 1 && options[1].first!.isASCII && options[1].first!.isNumber ? 1 : 0 }
 
     public init(key: Key, width: CGFloat) {
         let own: [String] = if case .char(let t) = key.action { [t] } else { [] }

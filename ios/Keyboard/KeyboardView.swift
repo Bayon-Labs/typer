@@ -140,6 +140,11 @@ struct KeyboardView: View {
         }
         .opacity(model.trackpad ? 0 : 1)  // the trackpad blanks the labels, not the key shapes
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {  // a top-row letter's long-press digit, small in the corner
+            if key.longPress.count == 1, let d = key.longPress.first, d.first?.isNumber == true, !model.trackpad {
+                Text(d).font(.system(size: 11)).foregroundColor(.secondary).padding(.top, 2).padding(.trailing, 4)
+            }
+        }
         .background(isPressed(key) && !previewed ? pressedBackground : l.style.background)
         .cornerRadius(8)  // as round as the bar buttons
         .opacity(model.trackpad ? 0.6 : 1)

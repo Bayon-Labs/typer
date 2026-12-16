@@ -37,6 +37,8 @@ private struct Copy {
     let clipDetail: String
     let hapticTitle: String
     let hapticLevels: [String]
+    let numberRowTitle: String
+    let numberRowDetail: String
     let typingTitle: String
     /// Auto-Capitalization, Auto-Correction, Caps Lock, Predictive, "." Shortcut: title and a line each.
     let typing: [(title: String, detail: String)]
@@ -69,6 +71,8 @@ private struct Copy {
         clipDetail: "ចងចាំអ្វីដែលអ្នកចម្លង។ បិទវា នឹងលុបចោលទាំងអស់។",
         hapticTitle: "ញ័រពេលចុច",
         hapticLevels: ["បិទ", "ស្រាល", "មធ្យម", "ខ្លាំងបន្តិច", "ខ្លាំង"],
+        numberRowTitle: "ជួរលេខ",
+        numberRowDetail: "បង្ហាញលេខ 1–0 មួយជួរ នៅលើអក្សរ",
         typingTitle: "ការវាយអង់គ្លេស",
         typing: [
             ("អក្សរធំស្វ័យប្រវត្តិ", "អក្សរធំនៅដើមប្រយោគ"),
@@ -110,6 +114,8 @@ private struct Copy {
         clipDetail: "Keeps what you copy. Turning it off clears it.",
         hapticTitle: "Haptic feedback",
         hapticLevels: ["Off", "Light", "Medium", "Firm", "Strong"],
+        numberRowTitle: "Number row",
+        numberRowDetail: "Shows 1–0 above the letters",
         typingTitle: "English typing",
         typing: [
             ("Auto-Capitalization", "Capitals at the start of a sentence"),
@@ -145,6 +151,7 @@ struct SetupView: View {
     /// Shared with the Keyboard (settings only, same key as TyperCore's ClipSettings); on unless turned off.
     @AppStorage("clipboardHistory", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var clipOn = true
     @AppStorage("haptic", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var haptic = 2  // 0 off ... 4 strong; the keyboard reads it
+    @AppStorage("numberRow", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var numberRow = false
     // English typing switches, all on by default; the keyboard reads them as it appears
     @AppStorage("autoCap", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCap = false
     @AppStorage("autoCorrect", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCorrect = false
@@ -272,13 +279,20 @@ struct SetupView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Clipboard history and haptics, one card.
+    /// Clipboard history, the number row and haptics, one card.
     private func settings(_ copy: Copy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(isOn: $clipOn) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(copy.clipTitle).font(.system(size: 16, weight: .semibold))
                     Text(copy.clipDetail).font(.system(size: 14)).foregroundColor(.muted)
+                }
+            }
+            Divider()
+            Toggle(isOn: $numberRow) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(copy.numberRowTitle).font(.system(size: 16, weight: .semibold))
+                    Text(copy.numberRowDetail).font(.system(size: 14)).foregroundColor(.muted)
                 }
             }
             Divider()

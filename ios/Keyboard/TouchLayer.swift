@@ -115,10 +115,10 @@ final class TouchLayer: UIView {
             }
             _ = tracker.cancel(id)
             let p = LongPressPanel(key: key, width: bounds.width)
-            panel = (id, p, 0)
+            panel = (id, p, p.start)
             press()  // haptic: the panel is open
             pressedChanged(tracker.pressed)
-            panelChanged(p, 0)
+            panelChanged(p, p.start)
         }
         hold = (id, timer)
         DispatchQueue.main.asyncAfter(deadline: .now() + (key.action == .space ? Trackpad.holdTime : 0.3), execute: timer)
