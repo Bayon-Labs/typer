@@ -102,6 +102,9 @@ class Composer(
     /** Called on the main thread when new Suggestions arrive after a key (they are computed off-thread). */
     var onSuggestions: (() -> Unit)? = null
 
+    /** Double space picks the top Suggestion (learned like a tap). Off: a second space does nothing. */
+    var doubleSpacePick = true
+
     private var suggestionsFor = ""  // the Phrase `suggestions` were computed for
     private var requestSeq = 0  // main thread: bumped on every Phrase change
     private val latest = AtomicInteger()  // same value, readable from the engine thread to skip stale work
@@ -136,7 +139,7 @@ class Composer(
             return true
         }
         if (text == " " && tail.isNotEmpty()) {
-            if (tail.last() == " ") commit(0, learn = false)  // double space: insert the top Suggestion (the space is in the tail)
+            if (doubleSpacePick && tail.last() == " ") commit(0)  // double space: pick the top Suggestion (the space is in the tail)
             else { tail += " "; write(marked, final = false) }  // space after an emoji rides along; the Phrase stays open
             return true
         }
@@ -148,8 +151,8 @@ class Composer(
         when {
             ascii && (c.isLetter() || c == '\'' || c in '0'..'9') -> insert(c)  // a digit starts a Phrase too: 100 -> ១០០, មួយរយ
             c == ' ' && isComposing -> {  // space separates words; a second one inserts the top Suggestion, then a space
-                if (caret == typed.length && typed.endsWith(' ')) {  // only at the Phrase's end, not while editing inside it
-                    commit(0, learn = false)
+                if (doubleSpacePick && caret == typed.length && typed.endsWith(' ')) {  // only at the Phrase's end, not while editing inside it
+                    commit(0)
                     proxy.insertText(" ")
                     return true
                 }
@@ -210,7 +213,7 @@ class Composer(
 
     fun returnKey(): Boolean = commitTop()
 
-    /** Commit the top Suggestion, learn nothing (only a tap is a Pick). False when there's nothing to commit. */
+    /** Commit the top Suggestion, learn nothing (only a tap or a double space is a Pick). False when there's nothing to commit. */
     fun commitTop(): Boolean {
         if (passingThrough() || !isComposing) return false
         commit(0, learn = false)

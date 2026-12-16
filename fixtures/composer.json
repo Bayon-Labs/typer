@@ -58,12 +58,19 @@
       ]
     },
     {
-      "name": "double space inserts the first Suggestion and a space, learns nothing",
+      "name": "double space inserts the first Suggestion and a space, learned like a tap",
       "steps": [
         {"op": "type", "text": "knhom tov sala rean "},
         {"op": "saveFirst", "as": "top"},
-        {"op": "key", "text": " ", "consumed": true, "expect": {"doc": "{top} ", "marked": 0, "isComposing": false, "picks": []}},
+        {"op": "key", "text": " ", "consumed": true, "expect": {"doc": "{top} ", "marked": 0, "isComposing": false, "picks": ["knhom tov sala rean "]}},
         {"op": "type", "text": "tov", "expect": {"markedText": "tov"}}
+      ]
+    },
+    {
+      "name": "double space switched off: the second space does nothing, the Phrase stays open",
+      "steps": [
+        {"op": "doubleSpacePick", "on": false},
+        {"op": "type", "text": "knhom tov  ", "expect": {"markedText": "knhom tov ", "isComposing": true, "picks": []}}
       ]
     },
     {

@@ -6,7 +6,7 @@ import java.util.Calendar
 
 /**
  * The Keyboard's simple switches, set in the Companion app and read by the Keyboard each time it opens:
- * auto-capitalisation and double-space for a period (English mode), key sound, a number row above the letters, and
+ * auto-capitalisation and double-space for a period (English mode), double space to pick (Khmer), key sound, a number row above the letters, and
  * the keyboard's height.
  */
 object KeyboardPrefs {
@@ -24,6 +24,8 @@ object KeyboardPrefs {
     fun setDoubleSpace(c: Context, on: Boolean) = set(c, "double_space", on)
     fun keySound(c: Context) = flag(c, "key_sound", false)
     fun setKeySound(c: Context, on: Boolean) = set(c, "key_sound", on)
+    fun doubleSpacePick(c: Context) = flag(c, "double_space_pick", true)
+    fun setDoubleSpacePick(c: Context, on: Boolean) = set(c, "double_space_pick", on)
     fun numberRow(c: Context) = flag(c, "number_row", false)
     fun setNumberRow(c: Context, on: Boolean) = set(c, "number_row", on)
 

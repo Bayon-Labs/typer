@@ -144,6 +144,8 @@ fun CompanionScreen(khmer: Boolean, onKhmerChange: (Boolean) -> Unit) {
                     FontCard(copy)
                     Card {  // as iOS: the switches share one card, a divider between rows
                         Column {
+                            PrefSwitch(copy.pickSpaceTitle, copy.pickSpaceDetail, KeyboardPrefs::doubleSpacePick, KeyboardPrefs::setDoubleSpacePick)
+                            RowDivider()
                             PrefSwitch(copy.autoCapTitle, copy.autoCapDetail, KeyboardPrefs::autoCap, KeyboardPrefs::setAutoCap)
                             RowDivider()
                             PrefSwitch(copy.doubleSpaceTitle, copy.doubleSpaceDetail, KeyboardPrefs::doubleSpace, KeyboardPrefs::setDoubleSpace)

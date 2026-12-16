@@ -76,6 +76,9 @@ public final class Composer {
     /// Called on the main thread when new suggestions arrive after a key (they are computed off-thread).
     public var onSuggestions: (() -> Void)?
 
+    /// Double space picks the top Suggestion (learned like a tap). Off: a second space does nothing.
+    public var doubleSpacePick = true
+
     private let engine: Suggester
     private let scheduler: Scheduler
     private var suggestionsFor = ""  // the Phrase `suggestions` were computed for
@@ -132,8 +135,8 @@ public final class Composer {
         }
         if text == " " && isComposing {
             let afterEmoji = !tail.isEmpty
-            if (afterEmoji ? tail : typed).hasSuffix(" ") {  // double space: insert the top Suggestion, then a space
-                commit(0, learn: false)
+            if doubleSpacePick && (afterEmoji ? tail : typed).hasSuffix(" ") {  // double space: pick the top Suggestion, then a space
+                commit(0)
                 if !afterEmoji { proxy.insertText(" ") }  // after an emoji the space is already in the tail
                 return true
             }
@@ -195,7 +198,7 @@ public final class Composer {
 
     public func returnKey() -> Bool { commitTop() }
 
-    /// Commit the top Suggestion, learn nothing (only a tap is a Pick). False when there's nothing to commit.
+    /// Commit the top Suggestion, learn nothing (only a tap or a double space is a Pick). False when there's nothing to commit.
     public func commitTop() -> Bool {
         guard !passingThrough(), isComposing else { return false }
         commit(0, learn: false)

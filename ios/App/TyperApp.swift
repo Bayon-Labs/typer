@@ -38,6 +38,8 @@ private struct Copy {
     let clipDetail: String
     let hapticTitle: String
     let hapticLevels: [String]
+    let doubleSpaceTitle: String
+    let doubleSpaceDetail: String
     let numberRowTitle: String
     let numberRowDetail: String
     let typingTitle: String
@@ -52,7 +54,7 @@ private struct Copy {
     let welcome: String
     let addKeyboard: String
     let tryDetail: String
-    /// Onboarding tour pages, in order: type, suggestions, layout, english, number.
+    /// Onboarding tour pages, in order: type, double space, suggestions, layout, english.
     let tour: [(title: String, detail: String)]
     let next: String
     let start: String
@@ -77,6 +79,8 @@ private struct Copy {
         clipDetail: "ចងចាំអ្វីដែលអ្នកចម្លង។ បិទវា នឹងលុបចោលទាំងអស់។",
         hapticTitle: "ញ័រពេលចុច",
         hapticLevels: ["បិទ", "ស្រាល", "មធ្យម", "ខ្លាំងបន្តិច", "ខ្លាំង"],
+        doubleSpaceTitle: "ដកឃ្លាពីរដង ដើម្បីជ្រើសពាក្យ",
+        doubleSpaceDetail: "ដកឃ្លាពីរដង ជ្រើសពាក្យទីមួយ ហើយ Typer ចងចាំវា",
         numberRowTitle: "ជួរលេខ",
         numberRowDetail: "បង្ហាញលេខ 1–0 មួយជួរ នៅលើអក្សរ",
         typingTitle: "ការវាយអង់គ្លេស",
@@ -97,7 +101,8 @@ private struct Copy {
         addKeyboard: "បន្ថែមក្តារចុច",
         tryDetail: "ចុចក្នុងប្រអប់ខាងក្រោម ហើយវាយ knhom tov។ បើមិនឃើញ Typer សូមចុចជាប់គ្រាប់ចុចរូបផែនដី។",
         tour: [
-            ("វាយដូចពេលឆាត", "វាយ knhom tov ជាអក្សរឡាតាំង ហើយចុចពាក្យពណ៌លឿង ដើម្បីបានជា ខ្ញុំទៅ។"),
+            ("វាយដូចពេលឆាត", "វាយ knhom tov ជាអក្សរឡាតាំង ហើយចុចពាក្យដែលបានណែនាំ ដើម្បីបានជា ខ្ញុំទៅ។"),
+            ("ដកឃ្លាពីរដង", "ចុចដកឃ្លាពីរដង ដើម្បីជ្រើសពាក្យទីមួយ។ Typer ចងចាំពាក្យដែលអ្នកជ្រើស។"),
             ("មើលជម្រើសទាំងអស់", "ចុចលេខ ដើម្បីបើកបញ្ជី ហើយជ្រើសពាក្យដែលអ្នកចង់បាន។"),
             ("វាយអក្សរខ្មែរផ្ទាល់", "ចុច កខគ ដើម្បីបើកក្ដារចុចខ្មែរ។ ចុច abc ដើម្បីត្រឡប់វិញ។"),
             ("ប្ដូរទៅអង់គ្លេស", "ចុចគ្រាប់ ខ ដើម្បីវាយអង់គ្លេសធម្មតា។ ចុចម្ដងទៀត ដើម្បីត្រឡប់មកខ្មែរ។"),
@@ -124,6 +129,8 @@ private struct Copy {
         clipDetail: "Keeps what you copy. Turning it off clears it.",
         hapticTitle: "Haptic feedback",
         hapticLevels: ["Off", "Light", "Medium", "Firm", "Strong"],
+        doubleSpaceTitle: "Double space to pick",
+        doubleSpaceDetail: "Two spaces pick the first suggestion, and Typer learns it",
         numberRowTitle: "Number row",
         numberRowDetail: "Shows 1–0 above the letters",
         typingTitle: "English typing",
@@ -144,7 +151,8 @@ private struct Copy {
         addKeyboard: "Add the keyboard",
         tryDetail: "Tap the box below and type knhom tov. If you don't see Typer, hold the globe key.",
         tour: [
-            ("Type like you chat", "Type knhom tov in Latin letters, then tap the yellow word to get ខ្ញុំទៅ."),
+            ("Type like you chat", "Type knhom tov in Latin letters, then tap the suggestion to get ខ្ញុំទៅ."),
+            ("Double space to pick", "Tap space twice to pick the first suggestion. Typer remembers what you pick."),
             ("See every suggestion", "Tap the number to open the list, then pick the one you want."),
             ("Type Khmer letters directly", "Tap កខគ for the Khmer letter keyboard. Tap abc to come back."),
             ("Switch to English", "Tap the ខ key to type plain English. Tap it again to go back to Khmer."),
@@ -166,6 +174,7 @@ struct SetupView: View {
     @AppStorage("clipboardHistory", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var clipOn = true
     @AppStorage("haptic", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var haptic = 2  // 0 off ... 4 strong; the keyboard reads it
     @AppStorage("numberRow", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var numberRow = false
+    @AppStorage("doubleSpacePick", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var doubleSpacePick = true
     // English typing switches, all on by default; the keyboard reads them as it appears
     @AppStorage("autoCap", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCap = false
     @AppStorage("autoCorrect", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var autoCorrect = false
@@ -307,13 +316,20 @@ struct SetupView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Clipboard history, the number row and haptics, one card.
+    /// Clipboard history, double space, the number row and haptics, one card.
     private func settings(_ copy: Copy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(isOn: $clipOn) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(copy.clipTitle).font(.system(size: 16, weight: .semibold))
                     Text(copy.clipDetail).font(.system(size: 14)).foregroundColor(.muted)
+                }
+            }
+            Divider()
+            Toggle(isOn: $doubleSpacePick) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(copy.doubleSpaceTitle).font(.system(size: 16, weight: .semibold))
+                    Text(copy.doubleSpaceDetail).font(.system(size: 14)).foregroundColor(.muted)
                 }
             }
             Divider()
@@ -614,6 +630,7 @@ private struct FeaturePage: View {
 /// Keyboard screenshot and the ring around what to look at (x, y, w, h as fractions of the image), per feature.
 private let tourShots: [(image: String, ring: CGRect)] = [
     ("onboard-type", CGRect(x: 0.015, y: 0.045, width: 0.675, height: 0.14)),
+    ("onboard-type", CGRect(x: 0.356, y: 0.814, width: 0.439, height: 0.166)),  // the space bar
     ("onboard-suggestions", CGRect(x: 0.705, y: 0.045, width: 0.132, height: 0.14)),
     ("onboard-layout", CGRect(x: 0.852, y: 0.045, width: 0.132, height: 0.14)),
     ("onboard-english", CGRect(x: 0.249, y: 0.814, width: 0.091, height: 0.166)),

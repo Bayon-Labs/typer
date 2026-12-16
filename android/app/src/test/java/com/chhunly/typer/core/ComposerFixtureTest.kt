@@ -199,6 +199,7 @@ class ComposerFixtureTest(private val name: String, private val case: JSONObject
             "runAll" -> { manual!!.runAll(); null }
             "otherToggle" -> Composer(spy, FakeProxy(), true, Scheduler.immediate).toggleMode()
             "otherMode" -> { assertEquals(s.getString("expect"), Composer(spy, proxy, true, Scheduler.immediate).mode); null }
+            "doubleSpacePick" -> { composer.doubleSpacePick = s.getBoolean("on"); null }
             "setting" -> { Settings(userDir.path).set(s.getString("name"), s.getBoolean("on")); null }
             "writeUserFile" -> { userDir.mkdirs(); File(userDir, s.getString("name")).writeText(s.getString("content")); null }
             "resetLearning" -> { spy.engine.resetLearning(); null }
