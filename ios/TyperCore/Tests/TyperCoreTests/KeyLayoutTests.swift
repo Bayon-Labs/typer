@@ -29,29 +29,8 @@ final class KeyLayoutTests: XCTestCase {
         let a = key(.char("a"), in: letters)
         XCTAssertEqual(KeyLayout.hit(CGPoint(x: 2, y: a.rect.midY), in: letters)?.action, .char("a"))
         XCTAssertEqual(KeyLayout.hit(CGPoint(x: w - 1, y: a.rect.midY), in: letters)?.action, .char("l"))
-    }
-
-    func testLikelyNeighbourWinsNearTheEdgeOnly() {
-        let q = key(.char("q"), in: letters), wk = key(.char("w"), in: letters), a = key(.char("a"), in: letters)
-        let likely = ["w": 3.0, "q": 1.0, "a": 5.0]
-        let nearW = CGPoint(x: q.rect.maxX - 2, y: q.rect.midY)
-        XCTAssertEqual(KeyLayout.hit(nearW, in: letters)?.action, .char("q"))
-        XCTAssertEqual(KeyLayout.hit(nearW, in: letters, likely: likely)?.action, .char("w"))
-        XCTAssertEqual(KeyLayout.hit(nearW, in: letters, likely: [:])?.action, .char("q"))  // no bias
-        // the middle always gets its key; the far edge can't reach w
-        XCTAssertEqual(KeyLayout.hit(CGPoint(x: q.rect.midX, y: q.rect.midY), in: letters, likely: likely)?.action, .char("q"))
-        XCTAssertEqual(KeyLayout.hit(CGPoint(x: wk.rect.maxX - 2, y: wk.rect.midY), in: letters, likely: likely)?.action, .char("w"))
-        // the bottom edge of w reaches a (row below, likelier)
-        XCTAssertEqual(KeyLayout.hit(CGPoint(x: wk.rect.minX + 2, y: wk.rect.maxY - 2), in: letters, likely: likely)?.action, .char("a"))
-        // a likelier key keeps its own edge
-        XCTAssertEqual(KeyLayout.hit(CGPoint(x: a.rect.midX, y: a.rect.minY + 2), in: letters, likely: likely)?.action, .char("a"))
-    }
-
-    func testBiasLeavesNonLetterKeysAlone() {
-        let z = key(.char("z"), in: letters), shift = key(.shift, in: letters)
-        let likely = ["z": 9.0]
-        XCTAssertEqual(KeyLayout.hit(CGPoint(x: shift.rect.maxX - 1, y: shift.rect.midY), in: letters, likely: likely)?.action, .shift)
-        XCTAssertEqual(KeyLayout.hit(CGPoint(x: z.rect.minX + 1, y: z.rect.midY), in: letters, likely: ["x": 9.0])?.action, .char("z"))
+        let q = key(.char("q"), in: letters)  // a key's own edge is its own: no hidden growing of likely letters
+        XCTAssertEqual(KeyLayout.hit(CGPoint(x: q.rect.maxX - 1, y: q.rect.midY), in: letters)?.action, .char("q"))
     }
 
     func testFitShrinksRowsIntoAShortView() {

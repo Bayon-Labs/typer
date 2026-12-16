@@ -606,9 +606,8 @@ final class KeyboardViewController: UIInputViewController {
 
     private func refresh(afterKey: Bool = false) {
         let english = composer.layout == .sing && composer.mode == "EN"
-        let before = english ? textDocumentProxy.documentContextBeforeInput : nil  // only English needs it: skip the IPC read
+        let before = english ? textDocumentProxy.documentContextBeforeInput : nil  // only English auto-cap needs it: skip the IPC read
         updateEnglishWords()
-        touchLayer.likely = english && wordsAllowed ? Self.nextLetters(before: before) : [:]
         model.typed = composer.typed
         model.suggestions = composer.suggestions
         if composer.typed.isEmpty { model.showAll = false }
@@ -665,21 +664,6 @@ extension KeyboardViewController {
     }
 
     private static let checker = UITextChecker()
-
-    /// The word being typed's likely next letters, from iOS's English completions, the first ones weighing most.
-    /// No word yet: no bias.
-    static func nextLetters(before: String?) -> [String: Double] {
-        guard let before else { return [:] }
-        let word = String(before.reversed().prefix { $0.isLetter || $0 == "'" }.reversed())
-        guard !word.isEmpty else { return [:] }
-        let range = NSRange(location: 0, length: (word as NSString).length)
-        var out: [String: Double] = [:]
-        for (i, c) in (checker.completions(forPartialWordRange: range, in: word, language: "en_US") ?? []).prefix(20).enumerated() {
-            guard c.count > word.count else { continue }
-            out[String(c[c.index(c.startIndex, offsetBy: word.count)]).lowercased(), default: 0] += 1 / Double(i + 1)
-        }
-        return out
-    }
 
     /// iOS's best fix for a misspelled word; nil if it's spelled right or iOS has none.
     static func guess(_ word: String) -> String? {
