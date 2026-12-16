@@ -62,6 +62,10 @@ data class Copy(
     val resetConfirm: String,
     val resetCancel: String,
     val resetDone: String,
+    /** The one-time rating question, after a few days of typing (core/RatePrompt). */
+    val rateAsk: String,
+    val rateYes: String,
+    val rateNo: String,
 ) {
     companion object {
         val khmer = Copy(
@@ -122,6 +126,9 @@ data class Copy(
             resetConfirm = "លុបអ្វីដែល Typer បានរៀន? មិនអាចត្រឡប់វិញបានទេ។",
             resetCancel = "បោះបង់",
             resetDone = "បានលុបរួចរាល់",
+            rateAsk = "ចូលចិត្ត Typer ទេ?",
+            rateYes = "ចូលចិត្ត",
+            rateNo = "មិនសូវទេ",
         )
 
         val english = Copy(
@@ -182,6 +189,9 @@ data class Copy(
             resetConfirm = "Reset what Typer learned? This can't be undone.",
             resetCancel = "Cancel",
             resetDone = "Reset done",
+            rateAsk = "Enjoying Typer?",
+            rateYes = "Yes",
+            rateNo = "Not really",
         )
     }
 }

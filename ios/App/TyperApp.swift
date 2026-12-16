@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 
 @main
@@ -56,6 +57,10 @@ private struct Copy {
     let next: String
     let start: String
     let done: String
+    /// The one-time rating question, after a few days of typing (RatePrompt).
+    let rateAsk: String
+    let rateYes: String
+    let rateNo: String
 
     static let khmer = Copy(
         tagline: "វាយខ្មែរ ដូចពេលអ្នកឆាត។",
@@ -98,7 +103,10 @@ private struct Copy {
         ],
         next: "បន្ទាប់",
         start: "ចាប់ផ្តើម",
-        done: "រួចរាល់")
+        done: "រួចរាល់",
+        rateAsk: "ចូលចិត្ត Typer ទេ?",
+        rateYes: "ចូលចិត្ត",
+        rateNo: "មិនសូវទេ")
 
     static let english = Copy(
         tagline: "Type Khmer the way you chat.",
@@ -141,7 +149,10 @@ private struct Copy {
         ],
         next: "Next",
         start: "Start",
-        done: "Done")
+        done: "Done",
+        rateAsk: "Enjoying Typer?",
+        rateYes: "Yes",
+        rateNo: "Not really")
 }
 
 struct SetupView: View {
@@ -159,6 +170,9 @@ struct SetupView: View {
     @AppStorage("predictive", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var predictive = true
     @AppStorage("periodShortcut", store: UserDefaults(suiteName: "group.com.bayonlabs.typer")) private var period = true
     @State private var sheet: HomeSheet?
+    @State private var rateAsk = false
+    @Environment(\.requestReview) private var requestReview
+    @Environment(\.scenePhase) private var scenePhase
     /// Khmer stacks vowels and subscripts above and below the line, so wrapped Khmer needs more air.
     private var lineGap: CGFloat { khmer ? 7 : 2 }
 
@@ -197,6 +211,17 @@ struct SetupView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(.ultraThinMaterial) }
         .tint(.ink)
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active, RatePrompt.shouldAsk(UserDefaults(suiteName: RatePrompt.group)) { rateAsk = true }
+        }
+        .alert(copy.rateAsk, isPresented: $rateAsk) {
+            // either answer is final: never ask again
+            Button(copy.rateNo, role: .cancel) { RatePrompt.markAsked(UserDefaults(suiteName: RatePrompt.group)) }
+            Button(copy.rateYes) {
+                RatePrompt.markAsked(UserDefaults(suiteName: RatePrompt.group))
+                requestReview()
+            }
+        }
         }
     }
 

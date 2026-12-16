@@ -116,6 +116,7 @@ fun CompanionScreen(khmer: Boolean, onKhmerChange: (Boolean) -> Unit) {
     val status = rememberSetupStatus()
     val page = MaterialTheme.colorScheme.background
     var sheet by rememberSaveable { mutableStateOf<HomeSheet?>(null) }
+    RateDialog(copy)
 
     // Yellow behind the top half, page colour below, so the yellow shows through any overscroll at the top.
     Box(
@@ -603,6 +604,32 @@ private fun ResetLearningCard(copy: Copy) {
             },
         )
     }
+}
+
+/** "Enjoying Typer?" once, after a few days of typing; Yes opens Play's review card. Either answer is final. */
+@Composable
+private fun RateDialog(copy: Copy) {
+    val context = LocalContext.current
+    var asking by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        asking = KeyboardPrefs.shouldAskRating(context)
+        onPauseOrDispose { }
+    }
+    if (!asking) return
+    fun answer(yes: Boolean) {
+        KeyboardPrefs.markRatingAsked(context)
+        asking = false
+        val activity = context as? android.app.Activity ?: return
+        if (!yes) return
+        val review = com.google.android.play.core.review.ReviewManagerFactory.create(activity)
+        review.requestReviewFlow().addOnSuccessListener { review.launchReviewFlow(activity, it) }  // Play may show nothing; that's fine
+    }
+    AlertDialog(
+        onDismissRequest = { answer(false) },
+        text = { Txt(copy.rateAsk, 17) },
+        confirmButton = { TextButton(onClick = { answer(true) }) { Txt(copy.rateYes, 16, weight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { answer(false) }) { Txt(copy.rateNo, 16, weight = FontWeight.SemiBold) } },
+    )
 }
 
 @Composable

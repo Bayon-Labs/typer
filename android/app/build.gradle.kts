@@ -88,6 +88,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("com.google.android.play:review:2.0.2")  // the one-time rating question (core/RatePrompt)
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20180813")

@@ -290,6 +290,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
         view?.keySound = KeyboardPrefs.keySound(this)
         view?.numberRow = KeyboardPrefs.numberRow(this)
         view?.heightScale = KeyboardPrefs.height(this).scale
+        KeyboardPrefs.noteUse(this)  // the Companion app asks for a rating after a few days
         view?.systemFont = FontChoice.get(this) == FontChoice.SYSTEM
         colorNavigationBar(theme)
         recheckInsets()
