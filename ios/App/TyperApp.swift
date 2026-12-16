@@ -59,6 +59,7 @@ private struct Copy {
     let done: String
     /// The one-time rating question, after a few days of typing (RatePrompt).
     let rateAsk: String
+    let rateDetail: String
     let rateYes: String
     let rateNo: String
 
@@ -104,9 +105,10 @@ private struct Copy {
         next: "បន្ទាប់",
         start: "ចាប់ផ្តើម",
         done: "រួចរាល់",
-        rateAsk: "ចូលចិត្ត Typer ទេ?",
-        rateYes: "ចូលចិត្ត",
-        rateNo: "មិនសូវទេ")
+        rateAsk: "អ្នកចូលចិត្ត Typer ទេ?",
+        rateDetail: "បើ Typer ជួយឲ្យអ្នកវាយខ្មែរបានស្រួល សូមដាក់ផ្កាយឲ្យផង ដើម្បីឲ្យអ្នកផ្សេងស្គាល់វាដែរ។",
+        rateYes: "ដាក់ផ្កាយ",
+        rateNo: "ទេ អរគុណ")
 
     static let english = Copy(
         tagline: "Type Khmer the way you chat.",
@@ -151,8 +153,9 @@ private struct Copy {
         start: "Start",
         done: "Done",
         rateAsk: "Enjoying Typer?",
-        rateYes: "Yes",
-        rateNo: "Not really")
+        rateDetail: "If Typer makes Khmer easier to type, a quick rating helps others find it.",
+        rateYes: "Rate Typer",
+        rateNo: "No thanks")
 }
 
 struct SetupView: View {
@@ -221,7 +224,7 @@ struct SetupView: View {
                 RatePrompt.markAsked(UserDefaults(suiteName: RatePrompt.group))
                 requestReview()
             }
-        }
+        } message: { Text(copy.rateDetail) }
         }
     }
 

@@ -64,6 +64,7 @@ data class Copy(
     val resetDone: String,
     /** The one-time rating question, after a few days of typing (core/RatePrompt). */
     val rateAsk: String,
+    val rateDetail: String,
     val rateYes: String,
     val rateNo: String,
 ) {
@@ -126,9 +127,10 @@ data class Copy(
             resetConfirm = "លុបអ្វីដែល Typer បានរៀន? មិនអាចត្រឡប់វិញបានទេ។",
             resetCancel = "បោះបង់",
             resetDone = "បានលុបរួចរាល់",
-            rateAsk = "ចូលចិត្ត Typer ទេ?",
-            rateYes = "ចូលចិត្ត",
-            rateNo = "មិនសូវទេ",
+            rateAsk = "អ្នកចូលចិត្ត Typer ទេ?",
+            rateDetail = "បើ Typer ជួយឲ្យអ្នកវាយខ្មែរបានស្រួល សូមដាក់ផ្កាយឲ្យផង ដើម្បីឲ្យអ្នកផ្សេងស្គាល់វាដែរ។",
+            rateYes = "ដាក់ផ្កាយ",
+            rateNo = "ទេ អរគុណ",
         )
 
         val english = Copy(
@@ -190,8 +192,9 @@ data class Copy(
             resetCancel = "Cancel",
             resetDone = "Reset done",
             rateAsk = "Enjoying Typer?",
-            rateYes = "Yes",
-            rateNo = "Not really",
+            rateDetail = "If Typer makes Khmer easier to type, a quick rating helps others find it.",
+            rateYes = "Rate Typer",
+            rateNo = "No thanks",
         )
     }
 }

@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
@@ -624,12 +625,23 @@ private fun RateDialog(copy: Copy) {
         val review = com.google.android.play.core.review.ReviewManagerFactory.create(activity)
         review.requestReviewFlow().addOnSuccessListener { review.launchReviewFlow(activity, it) }  // Play may show nothing; that's fine
     }
-    AlertDialog(
-        onDismissRequest = { answer(false) },
-        text = { Txt(copy.rateAsk, 17) },
-        confirmButton = { TextButton(onClick = { answer(true) }) { Txt(copy.rateYes, 16, weight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = { answer(false) }) { Txt(copy.rateNo, 16, weight = FontWeight.SemiBold) } },
-    )
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.ui.window.Dialog(onDismissRequest = { answer(false) }) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(colors.surface).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(  // the app icon, as in the Hero
+                Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(TyperInk),
+                contentAlignment = Alignment.Center,
+            ) { Txt("\u179F", 34, color = TyperCream, khmerLine = 1.3f) }
+            Txt(copy.rateAsk, 20, weight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+            Txt(copy.rateDetail, 15, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+            PillButton(copy.rateYes, { answer(true) }, Modifier.fillMaxWidth().padding(top = 12.dp))
+            TextButton(onClick = { answer(false) }, Modifier.fillMaxWidth()) { Txt(copy.rateNo, 16, weight = FontWeight.SemiBold, color = colors.onSurfaceVariant) }
+        }
+    }
 }
 
 @Composable
