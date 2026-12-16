@@ -3,6 +3,7 @@ package com.chhunly.typer.app
 /** One Setup step: [button] is null for the last step, which points at the Try it field. */
 data class Step(val title: String, val detail: String, val button: String?)
 
+/** One page of the tour: what to try, in a line or two, under its title. */
 data class Feature(val title: String, val detail: String)
 
 /**
@@ -18,7 +19,16 @@ data class Copy(
     val tryTitle: String,
     val tryHint: String,
     val featuresTitle: String,
-    val features: List<Feature>,
+    /** The tour, in order: type, every Suggestion, Khmer letters, English (the Keyboard shots in Onboarding.kt). */
+    val tour: List<Feature>,
+    val welcome: String,
+    val addKeyboard: String,
+    val tryDetail: String,
+    val next: String,
+    val start: String,
+    val close: String,
+    val setupNudge: String,
+    val madeBy: String,
     val aboutTitle: String,
     val about: String,
     val languageKhmer: String,
@@ -28,7 +38,7 @@ data class Copy(
     val themeOptions: List<String>,
     val themeDetail: String,
     val vibrationTitle: String,
-    /** Labels for System, Off, Light and Strong, in that order. */
+    /** Labels for Off, Light, Medium, Firm and Strong, in that order. */
     val vibrationOptions: List<String>,
     val vibrationDetail: String,
     val fontTitle: String,
@@ -67,13 +77,20 @@ data class Copy(
             tryTitle = "សាកវាយ",
             tryHint = "knhom tov sala rean",
             featuresTitle = "មុខងារ",
-            features = listOf(
-                Feature("វាយដូចពេលឆាត", "វាយអក្សរឡាតាំងទាំងឃ្លា ហើយ Typer ប្តូរវាជាខ្មែរ។"),
-                Feature("សរសេរតាមរបៀបអ្នក", "គ្មានច្បាប់តឹងរ៉ឹងទេ៖ nh, knh ឬ knhom សុទ្ធតែបាន ខ្ញុំ។"),
-                Feature("ចាំអ្វីដែលអ្នកជ្រើស", "ពាក្យដែលអ្នកជ្រើសញឹកញាប់ នឹងឡើងមកមុនគេ។"),
-                Feature("របារជម្រើស", "ពណ៌លឿង៖ ជម្រើសល្អបំផុត។ abc៖ រក្សាអក្សរឡាតាំង។ លេខ៖ មើលជម្រើសទាំងអស់។"),
-                Feature("ខ្មែរ ឬ អង់គ្លេស", "ចុចគ្រាប់ ខ ដើម្បីប្តូរទៅវាយអង់គ្លេសធម្មតា។"),
+            tour = listOf(
+                Feature("វាយដូចពេលឆាត", "វាយ knhom tov ជាអក្សរឡាតាំង ហើយចុចពាក្យពណ៌លឿង ដើម្បីបានជា ខ្ញុំទៅ។"),
+                Feature("មើលជម្រើសទាំងអស់", "ចុចលេខ ដើម្បីបើកបញ្ជី ហើយជ្រើសពាក្យដែលអ្នកចង់បាន។"),
+                Feature("វាយអក្សរខ្មែរផ្ទាល់", "ចុច កខគ ដើម្បីបើកក្ដារចុចខ្មែរ។ ចុច abc ដើម្បីត្រឡប់វិញ។"),
+                Feature("ប្ដូរទៅអង់គ្លេស", "ចុចគ្រាប់ ខ ដើម្បីវាយអង់គ្លេសធម្មតា។ ចុចម្ដងទៀត ដើម្បីត្រឡប់មកខ្មែរ។"),
             ),
+            welcome = "សូមស្វាគមន៍",
+            addKeyboard = "បន្ថែមក្តារចុច",
+            tryDetail = "ចុចក្នុងប្រអប់ខាងក្រោម ហើយវាយ knhom tov រួចចុចពាក្យពណ៌លឿង។",
+            next = "បន្ទាប់",
+            start = "ចាប់ផ្តើម",
+            close = "បិទ",
+            setupNudge = "Typer មិនទាន់បើកនៅឡើយទេ។ ចុចទីនេះ ដើម្បីរៀបចំ។",
+            madeBy = "បង្កើតដោយ Sokchhunly Nel · Bayon Labs",
             aboutTitle = "ទូរស័ព្ទរបស់អ្នក ទិន្នន័យរបស់អ្នក",
             about = "Typer មិនប្រើអ៊ីនធឺណិតទេ ហើយអ្វីដែលអ្នកវាយ មិនចេញពីទូរស័ព្ទរបស់អ្នកឡើយ។ " +
                 "Android នឹងព្រមានថា ក្តារចុចណាមួយអាចប្រមូលអ្វីដែលអ្នកវាយ។ Typer រក្សាទុកអ្វីៗទាំងអស់នៅលើទូរស័ព្ទនេះ។",
@@ -83,8 +100,8 @@ data class Copy(
             themeOptions = listOf("Typer", "Material You", "ភ្លឺ", "ងងឹត"),
             themeDetail = "Typer៖ ពណ៌លឿងរបស់ Typer។ Material You៖ ពណ៌តាមផ្ទាំងរូបភាពទូរស័ព្ទ ដូច Gboard។ ភ្លឺ ឬ ងងឹត៖ ពណ៌ប្រផេះធម្មតា។",
             vibrationTitle = "ការញ័រពេលចុច",
-            vibrationOptions = listOf("តាមប្រព័ន្ធ", "បិទ", "ស្រាល", "ខ្លាំង"),
-            vibrationDetail = "តាមប្រព័ន្ធ៖ ធ្វើតាមការកំណត់ការញ័ររបស់ទូរស័ព្ទ។",
+            vibrationOptions = listOf("បិទ", "ស្រាល", "មធ្យម", "ខ្លាំងបន្តិច", "ខ្លាំង"),
+            vibrationDetail = "អូស ដើម្បីជ្រើសកម្រិត។ អ្នកនឹងមានអារម្មណ៍វាពេលជ្រើស។",
             fontTitle = "ពុម្ពអក្សរ",
             fontOptions = listOf("Kantumruy Pro", "តាមប្រព័ន្ធ"),
             fontDetail = "Kantumruy Pro ជាពុម្ពអក្សររបស់ Typer។ តាមប្រព័ន្ធ៖ ប្រើពុម្ពអក្សររបស់ទូរស័ព្ទ ទាំងក្តារចុច និងកម្មវិធីនេះ។",
@@ -120,13 +137,20 @@ data class Copy(
             tryTitle = "Try it",
             tryHint = "knhom tov sala rean",
             featuresTitle = "Features",
-            features = listOf(
-                Feature("Type how you chat", "Type a whole phrase in Latin letters and Typer turns it into Khmer."),
-                Feature("Spell it your way", "No strict rules: nh, knh or knhom all give ខ្ញុំ."),
-                Feature("Learns your picks", "Words you pick often come up first."),
-                Feature("The Suggestion bar", "Yellow: the top Suggestion. abc: keep the Latin. The number: see every Suggestion."),
-                Feature("Khmer or English", "Tap the ខ key to switch to plain English typing."),
+            tour = listOf(
+                Feature("Type like you chat", "Type knhom tov in Latin letters, then tap the yellow word to get ខ្ញុំទៅ."),
+                Feature("See every suggestion", "Tap the number to open the list, then pick the one you want."),
+                Feature("Type Khmer letters directly", "Tap កខគ for the Khmer letter keyboard. Tap abc to come back."),
+                Feature("Switch to English", "Tap the ខ key to type plain English. Tap it again to go back to Khmer."),
             ),
+            welcome = "Welcome",
+            addKeyboard = "Add the keyboard",
+            tryDetail = "Tap the box below and type knhom tov, then tap the yellow word.",
+            next = "Next",
+            start = "Start",
+            close = "Close",
+            setupNudge = "Typer isn't on yet. Tap here to set it up.",
+            madeBy = "Made by Sokchhunly Nel · Bayon Labs",
             aboutTitle = "Your phone, your words",
             about = "Typer has no internet access, and nothing you type leaves your phone. " +
                 "Android warns that any keyboard could collect what you type; Typer keeps everything on this phone.",
@@ -136,8 +160,8 @@ data class Copy(
             themeOptions = listOf("Typer", "Material You", "Light", "Dark"),
             themeDetail = "Typer is Typer's yellow. Material You takes your wallpaper's colours, like Gboard. Light and Dark are plain grey.",
             vibrationTitle = "Key vibration",
-            vibrationOptions = listOf("System", "Off", "Light", "Strong"),
-            vibrationDetail = "System follows your phone's touch vibration setting.",
+            vibrationOptions = listOf("Off", "Light", "Medium", "Firm", "Strong"),
+            vibrationDetail = "Slide to pick a level; you'll feel each one as you pick it.",
             fontTitle = "Font",
             fontOptions = listOf("Kantumruy Pro", "System"),
             fontDetail = "Kantumruy Pro is Typer's font. System uses your phone's font, on the keyboard and in this app.",

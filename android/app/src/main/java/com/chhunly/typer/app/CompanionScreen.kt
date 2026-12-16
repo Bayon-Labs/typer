@@ -38,10 +38,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import kotlin.math.roundToInt
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,13 +105,16 @@ private fun readSetupStatus(context: Context): SetupStatus {
     return SetupStatus(enabled, current?.startsWith("${context.packageName}/") == true)
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+/** The home screen's sheets: the tour again, how to add the keyboard. */
+private enum class HomeSheet { FEATURES, SETUP }
+
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CompanionScreen(khmer: Boolean, onKhmerChange: (Boolean) -> Unit) {
     val copy = if (khmer) Copy.khmer else Copy.english
-    val context = LocalContext.current
     val status = rememberSetupStatus()
     val page = MaterialTheme.colorScheme.background
+    var sheet by rememberSaveable { mutableStateOf<HomeSheet?>(null) }
 
     // Yellow behind the top half, page colour below, so the yellow shows through any overscroll at the top.
     Box(
@@ -120,20 +131,11 @@ fun CompanionScreen(khmer: Boolean, onKhmerChange: (Boolean) -> Unit) {
         var heroHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll)) {
             Box(Modifier.onGloballyPositioned { heroHeight = it.size.height }) { Hero(copy, khmer, onKhmerChange) }
-            Sheet {
-                Section(copy.setupTitle) {
-                    copy.steps.forEachIndexed { i, step ->
-                        val done = when (i) { 0 -> status.enabled; 1 -> status.chosen; else -> null }
-                        StepCard(i + 1, step, done, copy.done) {
-                            when (i) {
-                                0 -> context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                                1 -> context.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
-                            }
-                        }
-                    }
-                }
-                TryIt(copy, khmer)  // right after the steps: set up, then try it
-                Section(copy.keyboardTitle) {
+            Sheet {  // as on iOS: the tour and setup open on their own sheets, the settings stay here
+                if (!status.enabled || !status.chosen) NudgeCard(copy.setupNudge) { sheet = HomeSheet.SETUP }  // Android can tell
+                LinksCard(copy) { sheet = it }
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SectionTitle(copy.keyboardTitle)
                     ThemeCard(copy)
                     VibrationCard(copy)
                     FontCard(copy)
@@ -144,16 +146,100 @@ fun CompanionScreen(khmer: Boolean, onKhmerChange: (Boolean) -> Unit) {
                     HeightCard(copy)
                     ResetLearningCard(copy)
                 }
-                Section(copy.featuresTitle) {
-                    copy.features.forEachIndexed { i, feature -> FeatureCard(i, feature) }
-                }
                 PrivacyCard(copy)
+                TryIt(copy, khmer)
+                Credit(copy)
             }
         }
         // The status bar keeps a backdrop, like iOS's top inset: yellow over the hero, the page colour once the sheet
         // scrolls under it, so text never runs behind the clock.
         val underBar = if (scroll.value > heroHeight - 120) page else TyperYellow
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(underBar.copy(alpha = 0.96f)))
+    }
+    sheet?.let { which ->
+        ModalBottomSheet(
+            onDismissRequest = { sheet = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = page,
+            modifier = Modifier.statusBarsPadding(),  // a tall sheet stops under the clock, as on iOS
+        ) {
+            when (which) {
+                HomeSheet.FEATURES -> FeatureCarousel(copy) { sheet = null }
+                HomeSheet.SETUP -> Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+                    Txt(copy.addKeyboard, 28, weight = FontWeight.Bold, modifier = Modifier.padding(bottom = 18.dp))
+                    SetupSteps(copy)
+                }
+            }
+        }
+    }
+}
+
+/** The steps to turn Typer on, each showing Done once the phone says so: the tour's setup page and the Setup sheet. */
+@Composable
+internal fun SetupSteps(copy: Copy) {
+    val context = LocalContext.current
+    val status = rememberSetupStatus()
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        copy.steps.forEachIndexed { i, step ->
+            val done = when (i) { 0 -> status.enabled; 1 -> status.chosen; else -> null }
+            StepCard(i + 1, step, done, copy.done) {
+                when (i) {
+                    0 -> context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                    1 -> context.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+                }
+            }
+        }
+    }
+}
+
+/** Features and Setup, one card of rows like iOS: a yellow icon tile, the name, a chevron. */
+@Composable
+private fun LinksCard(copy: Copy, open: (HomeSheet) -> Unit) {
+    Card {
+        Column {
+            LinkRow(copy.featuresTitle, "\u2726", "link-features") { open(HomeSheet.FEATURES) }
+            HorizontalDivider(Modifier.padding(start = 58.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            LinkRow(copy.setupTitle, "\u2328", "link-setup") { open(HomeSheet.SETUP) }
+        }
+    }
+}
+
+@Composable
+private fun LinkRow(title: String, glyph: String, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(tag).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TyperYellow), contentAlignment = Alignment.Center) {
+            Txt(glyph, 16, weight = FontWeight.Bold, color = TyperInk, family = FontFamily.Default, khmerLine = 1f)
+        }
+        Txt(title, 17, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Txt("\u203A", 22, weight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, family = FontFamily.Default, khmerLine = 1f)
+    }
+}
+
+/** Shown until Typer is turned on and chosen: a yellow-edged card that opens Setup. */
+@Composable
+private fun NudgeCard(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().clip(CardShape).background(TyperYellow.copy(alpha = 0.18f)).border(1.5.dp, TyperYellow, CardShape)
+            .clickable(role = Role.Button, onClick = onClick).padding(16.dp),
+    ) { Txt(text, 16, weight = FontWeight.SemiBold) }
+}
+
+/** Who made Typer, and where to find it, as on iOS. */
+@Composable
+private fun Credit(copy: Copy) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Txt(copy.madeBy, 13, color = muted)
+        listOf("nelsokchhunly.vercel.app", "bayonlabs.pages.dev/typer").forEach { site ->
+            Txt(site, 13, weight = FontWeight.SemiBold, color = TyperYellow, modifier = Modifier.clickable(role = Role.Button) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://$site/")))
+            })
+        }
     }
 }
 
@@ -229,8 +315,13 @@ private fun rememberSetupStatus(): SetupStatus {
 
 /** Khmer / EN capsule switch with an ink outline. Each option is a 48dp touch target around a 40dp pill. */
 @Composable
-private fun LanguageSwitch(khmer: Boolean, copy: Copy, onChange: (Boolean) -> Unit) {
-    Row(Modifier.selectableGroup().border(1.5.dp, TyperInk, CircleShape)) {
+internal fun LanguageSwitch(khmer: Boolean, copy: Copy, onChange: (Boolean) -> Unit, onYellow: Boolean = true) {
+    // on the yellow hero it is ink; on the page, yellow on the page colour, so it shows in dark mode
+    val line = if (onYellow) TyperInk else MaterialTheme.colorScheme.onSurfaceVariant
+    val pill = if (onYellow) TyperInk else TyperYellow
+    val pillText = if (onYellow) TyperYellow else TyperInk
+    val text = if (onYellow) TyperInk else MaterialTheme.colorScheme.onSurface
+    Row(Modifier.selectableGroup().border(1.5.dp, line, CircleShape)) {
         listOf(true to "\u1781\u17D2\u1798\u17C2\u179A", false to "EN").forEach { (isKhmer, label) ->
             val selected = khmer == isKhmer
             Box(
@@ -247,23 +338,14 @@ private fun LanguageSwitch(khmer: Boolean, copy: Copy, onChange: (Boolean) -> Un
                         .heightIn(min = 40.dp)
                         .sizeIn(minWidth = 48.dp)
                         .clip(CircleShape)
-                        .background(if (selected) TyperInk else Color.Transparent)
+                        .background(if (selected) pill else Color.Transparent)
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Txt(label, 15, weight = FontWeight.SemiBold, color = if (selected) TyperYellow else TyperInk, khmerLine = 1.3f)
+                    Txt(label, 15, weight = FontWeight.SemiBold, color = if (selected) pillText else text, khmerLine = 1.3f)
                 }
             }
         }
-    }
-}
-
-/** A section: small uppercase muted title, then its cards. */
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle(title)
-        content()
     }
 }
 
@@ -344,14 +426,42 @@ private fun ThemeCard(copy: Copy) {
     }
 }
 
-/** "Key vibration": System, Off, Light or Strong, as a compact segmented choice. */
+/** "Key vibration" as on iOS: the level named on the right, a slider that rests on its five steps and plays each one. */
 @Composable
 private fun VibrationCard(copy: Copy) {
     val context = LocalContext.current
+    val vibrator = remember { HapticsChoice.vibrator(context) }
     var choice by remember { mutableStateOf(HapticsChoice.get(context)) }
-    ChoiceCard(copy.vibrationTitle, copy.vibrationDetail, copy.vibrationOptions, HapticsChoice.entries.indexOf(choice)) { i ->
-        choice = HapticsChoice.entries[i]
-        HapticsChoice.set(context, choice)
+    val colors = MaterialTheme.colorScheme
+    Card {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(copy.vibrationTitle, 17, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Txt(copy.vibrationOptions[choice.ordinal], 15, color = colors.onSurfaceVariant)
+            }
+            Txt(copy.vibrationDetail, 15, color = colors.onSurfaceVariant)
+            Slider(
+                value = choice.ordinal.toFloat(),
+                onValueChange = { v ->
+                    val next = HapticsChoice.entries[v.roundToInt().coerceIn(0, HapticsChoice.entries.lastIndex)]
+                    if (next != choice) {  // pick, and feel, each step as it is passed
+                        choice = next
+                        HapticsChoice.set(context, next)
+                        next.play(vibrator)
+                    }
+                },
+                valueRange = 0f..HapticsChoice.entries.lastIndex.toFloat(),
+                steps = HapticsChoice.entries.size - 2,
+                colors = SliderDefaults.colors(
+                    thumbColor = TyperYellow,
+                    activeTrackColor = TyperYellow,
+                    inactiveTrackColor = colors.onSurfaceVariant.copy(alpha = 0.3f),
+                    activeTickColor = TyperInk.copy(alpha = 0.5f),
+                    inactiveTickColor = colors.onSurfaceVariant.copy(alpha = 0.6f),
+                ),
+                modifier = Modifier.semantics { contentDescription = copy.vibrationTitle },
+            )
+        }
     }
 }
 
@@ -425,40 +535,25 @@ private fun SwitchCard(title: String, detail: String, on: Boolean, onChange: (Bo
 @Composable
 private fun ChoiceCard(title: String, detail: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Card {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Card {  // as iOS Settings: one row per option, a check on the picked one
+        Column(Modifier.selectableGroup()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Txt(title, 17, weight = FontWeight.SemiBold)
                 Txt(detail, 15, color = colors.onSurfaceVariant)
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceVariant),
-            ) {
-                options.forEachIndexed { i, option ->
-                    val isSelected = i == selected
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (isSelected) TyperYellow else Color.Transparent)
-                            .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(i) })
-                            .padding(horizontal = 2.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Txt(
-                            option,
-                            14,
-                            weight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) TyperInk else colors.onSurface,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            maxLines = 1,
-                        )
+            options.forEachIndexed { i, option ->
+                HorizontalDivider(Modifier.padding(start = 14.dp), color = colors.onSurfaceVariant.copy(alpha = 0.2f))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = i == selected, role = Role.RadioButton, onClick = { onSelect(i) })
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Txt(option, 16, modifier = Modifier.weight(1f))
+                    if (i == selected) Box(Modifier.size(24.dp).clip(CircleShape).background(TyperYellow), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_done), null, Modifier.size(16.dp), tint = TyperInk)
                     }
                 }
             }
@@ -501,13 +596,21 @@ private fun ResetLearningCard(copy: Copy) {
 
 @Composable
 private fun TryIt(copy: Copy, khmer: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle(copy.tryTitle)
+        TryField(copy, khmer)
+    }
+}
+
+/** The field to try the Keyboard in: home and the tour's last page. */
+@Composable
+internal fun TryField(copy: Copy, khmer: Boolean) {
     var text by rememberSaveable { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val bringIntoView = remember { BringIntoViewRequester() }
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.bringIntoViewRequester(bringIntoView), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle(copy.tryTitle)
+    Column(Modifier.bringIntoViewRequester(bringIntoView)) {
         BasicTextField(
             value = text,
             onValueChange = { text = it },
@@ -542,19 +645,6 @@ private fun TryIt(copy: Copy, khmer: Boolean) {
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun FeatureCard(index: Int, feature: Feature) {
-    Card {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FeatureDemo(index)
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Txt(feature.title, 17, weight = FontWeight.SemiBold)
-                Txt(feature.detail, 15, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
     }
 }
 

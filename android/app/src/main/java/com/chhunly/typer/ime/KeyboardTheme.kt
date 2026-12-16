@@ -165,6 +165,8 @@ class KeyboardTheme(
             onSurfaceVariant = 0xFF5F5B53.toInt(),  // muted
             primary = 0xFF1A1A1A.toInt(),
             popup = 0xFFFFFFFF.toInt(),
+            layout = 0x80F5C842.toInt(),  // iOS's switcher: a tint of Typer yellow, amber text (darker on light, to stay readable)
+            onLayout = 0xFFA67800.toInt(),
         )
         val typerDark = KeyboardTheme(
             dark = true,
@@ -179,6 +181,8 @@ class KeyboardTheme(
             onSurfaceVariant = 0xFFA8A294.toInt(),  // muted
             primary = 0xFFF5C842.toInt(),
             popup = 0xFF57554F.toInt(),
+            layout = 0x80F5C842.toInt(),  // iOS's switcher, as above
+            onLayout = 0xFFF5C842.toInt(),
         )
     }
 }

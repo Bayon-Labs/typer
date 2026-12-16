@@ -9,30 +9,34 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
-/** The Companion app: one screen that explains how to turn on the Keyboard, and a field to try it in. */
+/** The Companion app: a tour on first open, then a short home screen with Features, Setup and Settings on sheets. */
 /** Changes the font choice everywhere at once: saved for the Keyboard, applied to this screen now. */
 val LocalSetFont = androidx.compose.runtime.staticCompositionLocalOf<(FontChoice) -> Unit> { {} }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The yellow hero sits under the status bar in both light and dark, so its icons are always dark.
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         setContent {
             var khmer by remember { mutableStateOf(prefs.getBoolean(KEY_KHMER, true)) }
             var font by remember { mutableStateOf(FontChoice.get(this)) }
+            var onboarded by remember { mutableStateOf(prefs.getBoolean(KEY_ONBOARDED, false)) }
+            // the home's yellow hero wants dark status bar icons in both modes; the tour sits on the page colour
+            LaunchedEffect(onboarded) {
+                if (onboarded) enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
+                else enableEdgeToEdge()
+            }
             TyperTheme(khmer, systemFont = font == FontChoice.SYSTEM) {
                 CompositionLocalProvider(LocalSetFont provides { choice: FontChoice -> font = choice; FontChoice.set(this, choice) }) {
-                    CompanionScreen(khmer) {
-                        khmer = it
-                        prefs.edit().putBoolean(KEY_KHMER, it).apply()
-                    }
+                    val setKhmer = { on: Boolean -> khmer = on; prefs.edit().putBoolean(KEY_KHMER, on).apply() }
+                    if (onboarded) CompanionScreen(khmer, setKhmer)
+                    else OnboardingScreen(khmer, setKhmer) { onboarded = true; prefs.edit().putBoolean(KEY_ONBOARDED, true).apply() }
                 }
             }
         }
@@ -41,5 +45,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val PREFS = "typer_app"
         const val KEY_KHMER = "khmer"
+        const val KEY_ONBOARDED = "onboarded"
     }
 }

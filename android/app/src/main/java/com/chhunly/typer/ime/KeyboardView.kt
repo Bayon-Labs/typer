@@ -109,7 +109,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         val layoutLocked: Boolean = false,
         /** Glide typing is on: English mode, the letters, a plain text field. */
         val glide: Boolean = false,
-        /** After a glide: the bar shows the glided word first (yellow), then its alternatives, none in quotes. */
+        /** After a glide: the bar shows the glided word first, then its alternatives, none in quotes. */
         val glided: Boolean = false,
         /** Clipboard history is open in the keys' place; [clips] newest first. */
         val clipboard: Boolean = false,
@@ -124,6 +124,10 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         val field: com.chhunly.typer.core.FieldKind = com.chhunly.typer.core.FieldKind.TEXT,
         /** An emoji for the word just typed, shown in the bar beside the words. */
         val emojiSuggestion: String? = null,
+        /** The coach mark showing now (core/Tips.kt): a bubble in a strip of its own above the bar, a ring on its target. */
+        val tip: com.chhunly.typer.core.Tip? = null,
+        /** The Companion app's language, for the tip's words. */
+        val tipKhmer: Boolean = true,
     ) {
         val composing get() = typed.isNotEmpty()
         val panelOpen get() = (showAll && composing) || clipboard
@@ -144,7 +148,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             if (field.lastSlot != value.lastSlot) lastSlotChanged = SystemClock.uptimeMillis()
             if (field.panelOpen != value.panelOpen) panelScroll = 0f
             if (field.emoji != value.emoji) { emojiScroll = 0f; tonePopup = null }
-            val resize = field.emojiSearch != value.emojiSearch || rowsFor(field) != rowsFor(value)
+            val resize = field.emojiSearch != value.emojiSearch || rowsFor(field) != rowsFor(value) || (field.tip == null) != (value.tip == null)
             if (field.page != value.page) morePopup = null
             field = value
             tracker.glide = value.glide && value.page == KeyPage.LETTERS && !value.emoji && !value.emojiSearch
@@ -306,7 +310,12 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val screenH = resources.displayMetrics.heightPixels / d
-        val m = Metrics(w / d, screenH, if (state.emojiSearch) SEARCH_ROW else 0f, rowsFor(state), heightScale)
+        val top = when {
+            state.emojiSearch -> SEARCH_ROW
+            state.tip != null -> TIP_STRIP  // the keyboard grows by it, so the bubble never covers a key
+            else -> 0f
+        }
+        val m = Metrics(w / d, screenH, top, rowsFor(state), heightScale)
         if (m.width != metrics.width || m.pitch != metrics.pitch || m.extraTop != metrics.extraTop || m.rows != metrics.rows) {
             metrics = m
             keysCache = null
@@ -341,6 +350,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
      * within one orientation, so a 0 falls back to the last real value seen in this orientation.
      */
     private fun navInset(): Int {
+        if (systemReserves) return 0
         val now = maxOf(dispatchedInset, windowInset())
         val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (now > 0) {
@@ -348,6 +358,24 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             return now
         }
         return lastReal[if (portrait) 0 else 1]
+    }
+
+    /**
+     * Some builds (Vivo, Android 12, 3-button) already place the Keyboard's window above the navigation bar while
+     * still reporting the bar's inset: adding it again left a blank row under the keys. Once laid out, if the view
+     * ends at or above the bar, the system reserves it and the Keyboard adds nothing.
+     */
+    private var systemReserves = false
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (bottomInset == 0 || systemReserves || Build.VERSION.SDK_INT < 30) return
+        val screenBottom = context.getSystemService(WindowManager::class.java)?.currentWindowMetrics?.bounds?.bottom ?: return
+        val at = IntArray(2).also { getLocationOnScreen(it) }
+        if (at[1] + height <= screenBottom - bottomInset) {  // ponytail: latched per process, a rotation keeps it
+            systemReserves = true
+            post { requestLayout() }
+        }
     }
 
     /** The last non-zero inset per orientation (portrait, landscape), kept while the Keyboard's process lives. */
@@ -377,6 +405,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
     // ---- drawing ----
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val rect = RectF()
     private val bounds = Rect()
@@ -398,8 +427,38 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             else -> {
                 drawStrip(canvas)
                 if (state.panelOpen) drawPanel(canvas) else drawKeys(canvas)
+                state.tip?.let { drawTip(canvas, it) }
             }
         }
+    }
+
+    /** As on iOS: a yellow bubble with a caret down at its target in the tip strip, and a yellow ring round the target. */
+    private fun drawTip(canvas: Canvas, tip: com.chhunly.typer.core.Tip) {
+        val target = when (tip) {
+            com.chhunly.typer.core.Tip.PICK -> stripSlots().firstOrNull { it.action == StripAction.Suggestion(0) }?.box
+            com.chhunly.typer.core.Tip.LIST -> stripSlots().firstOrNull { it.action == StripAction.Expand }?.box
+            com.chhunly.typer.core.Tip.LAYOUT -> stripSlots().firstOrNull { it.action == StripAction.Layout }?.box
+            com.chhunly.typer.core.Tip.MODE -> keys.firstOrNull { it.action == KeyAction.Mode }?.box
+        } ?: return
+        val ring = rectOf(target)
+        stroke.color = theme.mode
+        stroke.strokeWidth = px(2f)
+        canvas.drawRoundRect(ring, px(8f), px(8f), stroke)
+        font(false)
+        text.textSize = 14f * sp
+        text.color = theme.onMode
+        val words = tip.text(state.tipKhmer)
+        val w = min(text.measureText(words) + px(24f), width - px(16f))
+        val left = (ring.centerX() - w / 2).coerceIn(px(8f), width - w - px(8f))
+        val bubble = RectF(left, px(6f), left + w, px(38f))
+        fill.color = theme.mode
+        canvas.drawRoundRect(bubble, px(10f), px(10f), fill)
+        val cx = ring.centerX().coerceIn(bubble.left + px(16f), bubble.right - px(16f))
+        canvas.drawPath(android.graphics.Path().apply {
+            moveTo(cx - px(6f), bubble.bottom); lineTo(cx + px(6f), bubble.bottom); lineTo(cx, bubble.bottom + px(6f)); close()
+        }, fill)
+        val shown = TextUtils.ellipsize(words, text, w - px(24f), TextUtils.TruncateAt.END).toString()
+        canvas.drawText(shown, bubble.centerX(), bubble.centerY() - (text.descent() + text.ascent()) / 2, text)
     }
 
     // ---- emoji page ----
@@ -658,6 +717,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
                 drawLabel(canvas, label, cx, cy, size, fg, alpha, onBaseline = a.text.length == 1 && !khmerPage)
                 if (key.long == KeyAction.Settings) drawIcon(canvas, R.drawable.ic_settings, r.right - px(9f), r.top + px(9f), theme.onSurfaceVariant, 11f)
                 if (key.long == KeyAction.Emoji) drawIcon(canvas, R.drawable.ic_emoji, cx, r.top + px(12f), fg, 14f)  // Gboard's comma: emoji on top
+                if (key.hint == ",") drawLabel(canvas, ",", cx, r.top + px(12f), 16f, fg, bold = true)  // the period's comma, on top the same way
                 // hints drawn as on Gboard: the top row's digits, and every alternate on the Khmer layout (not accents)
                 key.hint?.takeIf { khmerPage || it[0].isDigit() }?.let { hint ->
                     val it = KeyLayout.label(hint).removePrefix("\u25CC")
@@ -774,12 +834,11 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         is StripAction.Word -> state.words.getOrNull(a.index)?.let { if (a.index == 0 && !state.glided) "“$it”" else it } ?: ""
     }
 
-    /** Typer yellow: the top Suggestion (or the Phrase itself until Suggestions arrive) and the best English word. */
-    private fun emphasised(a: StripAction) = (a is StripAction.Suggestion && a.index == 0) ||
-        (a is StripAction.Word && a.index == (if (state.glided) 0 else 1))
+    /** Typer yellow: the top Suggestion (or the Phrase itself until Suggestions arrive). English words stay neutral, as on iOS. */
+    private fun emphasised(a: StripAction) = a is StripAction.Suggestion && a.index == 0
 
     /**
-     * The strip, as on iOS: pills. The top Suggestion (and the best English word) is Typer yellow with ink text in the
+     * The strip, as on iOS: pills. The top Suggestion is Typer yellow with ink text in the
      * regular weight; abc,
      * the expand control, the other words and the punctuation keys sit on the function-key colour.
      */
@@ -792,12 +851,13 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             val (bg, fg) = when {
                 a == StripAction.Layout -> theme.layout to theme.onLayout  // its own look: not a punctuation key, not ខ
                 a == StripAction.Clipboard && state.clipboard -> theme.mode to theme.onMode  // open: yellow, like a selected tab
+                a == StripAction.Clipboard -> theme.layout to theme.onLayout  // a utility key like the layout switch, as on iOS
                 yellow -> theme.mode to theme.onMode
                 else -> theme.functionKey to theme.onFunction
             }
             val dim = a == StripAction.Layout && state.layoutLocked && !state.khmerLayout
             fill.color = bg
-            if (dim) fill.alpha = 102
+            if (dim) fill.alpha = fill.alpha * 2 / 5
             canvas.drawRoundRect(r, radius, radius, fill)
             fill.alpha = 255
             if (stripDown == slot) {  // pressed: the state layer, as on the keys
@@ -965,7 +1025,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> when {
                 y < metrics.rowsTop - 2f -> if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                    stripDown = stripSlots().firstOrNull { it.box.contains(x, metrics.stripHeight / 2) }
+                    stripDown = stripSlots().firstOrNull { it.box.contains(x, metrics.stripTop + metrics.stripHeight / 2) }  // the bar sits under a tip strip, if any
                     ownPointer = id
                     invalidate()
                 }
@@ -1008,7 +1068,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
                         invalidate()
                         val settling = (strip.action == StripAction.Latin || strip.action == StripAction.Layout) &&
                             SystemClock.uptimeMillis() - lastSlotChanged < SLOT_SETTLE  // a fast double tap on abc keeps Latin once
-                        if (!settling && strip.box.contains(x, y.coerceAtMost(metrics.stripHeight - 1f).coerceAtLeast(0f)) && y < metrics.rowsTop + 8f) {
+                        if (!settling && strip.box.contains(x, y.coerceIn(metrics.stripTop, metrics.stripTop + metrics.stripHeight - 1f)) && y < metrics.rowsTop + 8f) {
                             haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                             listener.onStrip(strip.action)
                         }
@@ -1130,12 +1190,9 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
     }
 
     /** Key vibration from the Companion app ([HapticsChoice]); read when the Keyboard opens. */
-    var haptics = HapticsChoice.SYSTEM
+    var haptics = HapticsChoice.MEDIUM
 
-    private val vibrator: android.os.Vibrator? by lazy {
-        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
-        else @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
-    }
+    private val vibrator: android.os.Vibrator? by lazy { HapticsChoice.vibrator(context) }
 
     /**
      * SYSTEM follows the phone's touch-feedback setting (no FLAG_IGNORE_GLOBAL_SETTING), with a tap on press and a
@@ -1145,21 +1202,8 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
     fun bump() = haptic(HapticFeedbackConstants.LONG_PRESS)
 
     private fun haptic(constant: Int) {
-        when (haptics) {
-            HapticsChoice.SYSTEM -> performHapticFeedback(constant)
-            HapticsChoice.OFF -> Unit
-            HapticsChoice.LIGHT, HapticsChoice.STRONG -> {
-                if (Build.VERSION.SDK_INT >= 27 && constant == HapticFeedbackConstants.KEYBOARD_RELEASE) return
-                val v = vibrator ?: return
-                val strong = haptics == HapticsChoice.STRONG
-                when {
-                    Build.VERSION.SDK_INT >= 29 -> v.vibrate(android.os.VibrationEffect.createPredefined(
-                        if (strong) android.os.VibrationEffect.EFFECT_CLICK else android.os.VibrationEffect.EFFECT_TICK))
-                    Build.VERSION.SDK_INT >= 26 -> v.vibrate(android.os.VibrationEffect.createOneShot(if (strong) 18 else 8, if (strong) 200 else 70))
-                    else -> @Suppress("DEPRECATION") v.vibrate(if (strong) 18L else 8L)
-                }
-            }
-        }
+        if (Build.VERSION.SDK_INT >= 27 && constant == HapticFeedbackConstants.KEYBOARD_RELEASE) return  // one buzz per tap
+        haptics.play(vibrator)
     }
 
     override fun onDetachedFromWindow() {
@@ -1382,6 +1426,8 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         private const val EMOJI = 3000
         /** Height of the emoji search results row above the query (dp). */
         const val SEARCH_ROW = 48f
+        /** The strip a showing tip adds on top (dp), as iOS's 44 pt. */
+        const val TIP_STRIP = 44f
         private const val NO_ID = Int.MIN_VALUE
         /** The platform's keyboard-key class: screen readers treat it as a key and don't append "Button". */
         private const val KEY_CLASS = "android.inputmethodservice.Keyboard\$Key"
