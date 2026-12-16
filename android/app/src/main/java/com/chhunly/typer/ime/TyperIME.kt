@@ -16,6 +16,7 @@ import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import com.chhunly.typer.core.FieldKind
+import com.chhunly.typer.core.Tip
 import com.chhunly.typer.core.NextWords
 import com.chhunly.typer.core.ClipHistory
 import com.chhunly.typer.core.AutoCap
@@ -459,7 +460,20 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
         render()
     }
 
+    /** Coach marks done (iOS's tips): each shows until its action is done once, then never again. */
+    private val tipsDone by lazy { Tip.entries.filter { keyboardPrefs.getBoolean("tip.${it.name.lowercase()}", false) }.toMutableSet() }
+
+    private fun tipDone(t: Tip) {
+        if (tipsDone.add(t)) keyboardPrefs.edit().putBoolean("tip.${t.name.lowercase()}", true).apply()
+    }
+
     private fun render() {
+        val tip = Tip.current(tipsDone, Tip.Context(
+            idle = !emojiOpen && !emojiSearch && !clipboardOpen && !showAll && page == KeyPage.LETTERS,
+            composing = composer.isComposing,
+            suggestions = composer.suggestions.size,
+            sing = composer.mode == "\u1781",  // Khmer mode on the Sing layout: the ខ and កខគ keys are there
+        ))
         view?.state = KeyboardView.State(
             page = page,
             shift = shift,
@@ -488,6 +502,8 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
             emojiSuggestion = emojiSuggestion,
             freshClip = if (clipboardOpen || composer.isComposing) null else clips.fresh(SystemClock.elapsedRealtime()),
             undo = if (composer.isComposing) null else undo?.latin,
+            tip = tip,
+            tipKhmer = getSharedPreferences("typer_app", MODE_PRIVATE).getBoolean("khmer", true),  // the Companion app's language
         )
     }
 
@@ -661,6 +677,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
      */
     private fun layoutTapped() {
         if (layoutLocked || composer.isComposing) return
+        tipDone(Tip.LAYOUT)
         letters = if (letters == KeyPage.KHMER) KeyPage.LETTERS else KeyPage.KHMER
         keyboardPrefs.edit().putString("layout", letters.name).apply()
         page = letters
@@ -671,7 +688,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
 
     /** Switching mode never turns shift on: the keys stay as they are until the next letter. */
     private fun modeTapped() {
-        composer.toggleMode()
+        if (composer.toggleMode()) tipDone(Tip.MODE)
         if (shift == Shift.ONCE) shift = Shift.OFF
         shiftChosen = true
         refresh()
@@ -682,7 +699,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
         if (action != StripAction.Clipboard) undo = null
         when (action) {
             StripAction.Undo -> u?.let { undoLeave(it) }
-            is StripAction.Suggestion -> handle(composer.candidateTapped(action.index))
+            is StripAction.Suggestion -> { tipDone(Tip.PICK); handle(composer.candidateTapped(action.index)) }
             StripAction.Latin -> handle(composer.rawLatin())
             StripAction.Layout -> layoutTapped()
             is StripAction.Next -> nextTapped(action.index)
@@ -697,6 +714,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
             }
             StripAction.Expand -> {
                 showAll = !showAll && composer.isComposing
+                if (showAll) tipDone(Tip.LIST)
                 render()
             }
             is StripAction.Punctuation -> type(action.text)
@@ -779,7 +797,7 @@ class TyperIME : InputMethodService(), KeyboardView.Listener {
 
     override fun onPanel(index: Int) {
         showAll = false
-        if (index < 0) handle(composer.rawLatin()) else handle(composer.candidateTapped(index))
+        if (index < 0) handle(composer.rawLatin()) else { tipDone(Tip.PICK); handle(composer.candidateTapped(index)) }
     }
 
     /** Long press on the top row: the hint digit, typed like any digit (it commits the Phrase first). */

@@ -151,11 +151,31 @@ wait_for() {
 
 field_text() { ui text try; }
 
+# First open shows the tour: tap its button (Next, then Start) until it is gone.
+skip_tour() {
+    n=0
+    while [ $n -lt 10 ] && xy=$(ui bounds tour-next 2>/dev/null); do
+        tap $xy; sleep 0.6; n=$((n + 1))
+    done
+}
+
+# The try-it field sits at the bottom of the home screen, under the settings: swipe up until it is on screen.
+find_try() {
+    wait_for link-setup 30 >/dev/null || return 1
+    n=0
+    until xy=$(ui bounds try 2>/dev/null); do
+        n=$((n + 1)); [ $n -lt 8 ] || return 1
+        "$ADB" shell input swipe 360 1200 360 300 250; sleep 0.6
+    done
+    echo "$xy"
+}
+
 # No force-stop: the Keyboard lives in the same package, and stopping it makes Android fall back to another one.
 open_app() {
     "$ADB" shell ime set "$IME" >/dev/null
     "$ADB" shell am start -W -f 0x10008000 -n $PKG/$CLS.app.MainActivity >/dev/null  # NEW_TASK | CLEAR_TASK: a fresh, empty field
-    xy=$(wait_for try 30) || { log "  try-it field not found"; return 1; }
+    wait_for tour-next 5 >/dev/null 2>&1 && skip_tour
+    xy=$(find_try) || { log "  try-it field not found"; return 1; }
     n=0
     until tap $xy && wait_for space 8 >/dev/null; do  # a cold debug start can drop the first tap
         n=$((n + 1))
@@ -347,7 +367,7 @@ scenario_learn() { # Pick a non-first Suggestion from the panel; after a Keyboar
 scenario_reset() { # learn a Pick, then the Companion app's Reset clears it: files gone, and the very next keystroke ranks as before
     scenario_learn; [ $FAILED = 0 ] || return
     "$ADB" shell am start -W -f 0x10008000 -n $PKG/$CLS.app.MainActivity >/dev/null  # the Keyboard's process keeps running
-    wait_for try 30 >/dev/null || { log "FAIL reset: no Companion app"; FAILED=1; return; }
+    wait_for link-setup 30 >/dev/null || { log "FAIL reset: no Companion app"; FAILED=1; return; }
     n=0
     until xy=$(ui bounds "Reset"); do
         n=$((n + 1))
@@ -473,21 +493,27 @@ scenario_companion() { # the Companion app: setup steps report Done, Open Settin
         "$ADB" shell cmd uimode night $night >/dev/null
         sleep 1.5
         "$ADB" shell am start -W -f 0x10008000 -n $PKG/$CLS.app.MainActivity >/dev/null
-        wait_for try 30 >/dev/null || { log "FAIL companion: no screen"; FAILED=1; return; }
+        wait_for tour-next 5 >/dev/null 2>&1 && skip_tour
+        wait_for link-setup 30 >/dev/null || { log "FAIL companion: no screen"; FAILED=1; return; }
         tap $(ui bounds "ភាសា ខ្មែរ" 2>/dev/null || ui bounds "ខ្មែរ") 2>/dev/null || true
         sleep 0.5
         shot "companion-khmer-$night"
+        tap $(ui bounds link-setup); sleep 1  # the steps live on the Setup sheet
         [ $night = no ] && check "companion: steps 1 and 2 done (Khmer)" "1, រួចរាល់|2, រួចរាល់" "$(ui labels | tr '\n' '|')"
+        "$ADB" shell input keyevent KEYCODE_BACK; sleep 0.8
         tap $(ui bounds EN)
         sleep 0.5
         shot "companion-english-$night"
+        tap $(ui bounds link-setup); sleep 1
         [ $night = no ] && check "companion: steps 1 and 2 done (English)" "1, Done|2, Done" "$(ui labels | tr '\n' '|')"
+        "$ADB" shell input keyevent KEYCODE_BACK; sleep 0.8
         "$ADB" shell input swipe 540 1800 540 500 300
         sleep 0.5
         shot "companion-english-$night-scrolled"
     done
     "$ADB" shell cmd uimode night no >/dev/null
     "$ADB" shell am start -W -f 0x10008000 -n $PKG/$CLS.app.MainActivity >/dev/null
+    tap $(wait_for link-setup 20); sleep 1
     tap $(wait_for "Open Settings" 20)
     sleep 1.5
     check "companion: Open Settings opens the keyboard settings" "com.android.settings" "$("$ADB" shell dumpsys window | grep -m1 mCurrentFocus)"
@@ -644,7 +670,7 @@ scenario_emoji() { # the emoji page: pick, recently used, skin tones (remembered
 # set_font <Kantumruy Pro|System>: choose the font on the Companion app's card (scrolling to it)
 set_font() {
     "$ADB" shell am start -W -f 0x10008000 -n $PKG/$CLS.app.MainActivity >/dev/null
-    wait_for try 30 >/dev/null || return 1
+    wait_for link-setup 30 >/dev/null || return 1
     n=0
     until xy=$(ui bounds "Kantumruy Pro"); do
         "$ADB" shell input swipe 540 1700 540 1150 300
@@ -661,7 +687,7 @@ set_font() {
 WAS_KHMER_APP=0
 setting() {
     "$ADB" shell am start -W -f 0x10008000 -n $PKG/$CLS.app.MainActivity >/dev/null
-    wait_for try 30 >/dev/null || return 1
+    wait_for link-setup 30 >/dev/null || return 1
     # the cards are found by their English titles: a Companion app in Khmer is switched to English (and back after)
     if ui labels | grep -qx "ភាសា៖ អង់គ្លេស"; then tap $(ui bounds EN); WAS_KHMER_APP=1; sleep 0.5; fi
     n=0
