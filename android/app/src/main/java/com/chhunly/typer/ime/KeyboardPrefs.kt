@@ -1,6 +1,8 @@
 package com.chhunly.typer.ime
 
 import android.content.Context
+import com.chhunly.typer.core.RatePrompt
+import java.util.Calendar
 
 /**
  * The Keyboard's simple switches, set in the Companion app and read by the Keyboard each time it opens:
@@ -27,4 +29,14 @@ object KeyboardPrefs {
 
     fun height(c: Context): Height = prefs(c).getString("height", null)?.let { n -> Height.entries.firstOrNull { it.name == n } } ?: Height.NORMAL
     fun setHeight(c: Context, h: Height) = prefs(c).edit().putString("height", h.name).apply()
+
+    /** Counts today towards the rating question; the Keyboard calls it each time it opens. */
+    fun noteUse(c: Context) {
+        val p = prefs(c)
+        val today = Calendar.getInstance().let { "${it.get(Calendar.YEAR)}-${it.get(Calendar.DAY_OF_YEAR)}" }
+        val last = p.getString("rate_last_day", null)
+        if (last != today) p.edit().putString("rate_last_day", today).putInt("rate_days", RatePrompt.countDay(last, today, p.getInt("rate_days", 0))).apply()
+    }
+    fun shouldAskRating(c: Context) = RatePrompt.shouldAsk(prefs(c).getInt("rate_days", 0), prefs(c).getBoolean("rate_asked", false))
+    fun markRatingAsked(c: Context) = prefs(c).edit().putBoolean("rate_asked", true).apply()
 }

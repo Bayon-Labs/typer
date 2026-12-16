@@ -364,6 +364,7 @@ final class KeyboardViewController: UIInputViewController {
         traitsChanged()
         noticeCopy()
         refresh()
+        RatePrompt.noteUse(UserDefaults(suiteName: RatePrompt.group))  // the app asks for a rating after a few days
         updateHeight(force: true)  // the constraint was made in viewDidLoad, before the host had sized the view
     }
 

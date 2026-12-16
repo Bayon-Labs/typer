@@ -15,7 +15,9 @@ targets:
   Typer:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - App
+      - TyperCore/Sources/TyperCore/RatePrompt.swift
     entitlements:
       path: App/Typer.entitlements
       properties:
