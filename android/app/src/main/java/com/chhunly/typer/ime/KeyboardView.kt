@@ -1190,12 +1190,9 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
     }
 
     /** Key vibration from the Companion app ([HapticsChoice]); read when the Keyboard opens. */
-    var haptics = HapticsChoice.SYSTEM
+    var haptics = HapticsChoice.MEDIUM
 
-    private val vibrator: android.os.Vibrator? by lazy {
-        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
-        else @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
-    }
+    private val vibrator: android.os.Vibrator? by lazy { HapticsChoice.vibrator(context) }
 
     /**
      * SYSTEM follows the phone's touch-feedback setting (no FLAG_IGNORE_GLOBAL_SETTING), with a tap on press and a
@@ -1205,21 +1202,8 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
     fun bump() = haptic(HapticFeedbackConstants.LONG_PRESS)
 
     private fun haptic(constant: Int) {
-        when (haptics) {
-            HapticsChoice.SYSTEM -> performHapticFeedback(constant)
-            HapticsChoice.OFF -> Unit
-            HapticsChoice.LIGHT, HapticsChoice.STRONG -> {
-                if (Build.VERSION.SDK_INT >= 27 && constant == HapticFeedbackConstants.KEYBOARD_RELEASE) return
-                val v = vibrator ?: return
-                val strong = haptics == HapticsChoice.STRONG
-                when {
-                    Build.VERSION.SDK_INT >= 29 -> v.vibrate(android.os.VibrationEffect.createPredefined(
-                        if (strong) android.os.VibrationEffect.EFFECT_CLICK else android.os.VibrationEffect.EFFECT_TICK))
-                    Build.VERSION.SDK_INT >= 26 -> v.vibrate(android.os.VibrationEffect.createOneShot(if (strong) 18 else 8, if (strong) 200 else 70))
-                    else -> @Suppress("DEPRECATION") v.vibrate(if (strong) 18L else 8L)
-                }
-            }
-        }
+        if (Build.VERSION.SDK_INT >= 27 && constant == HapticFeedbackConstants.KEYBOARD_RELEASE) return  // one buzz per tap
+        haptics.play(vibrator)
     }
 
     override fun onDetachedFromWindow() {

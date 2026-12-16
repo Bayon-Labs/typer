@@ -46,7 +46,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import kotlin.math.roundToInt
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -423,14 +426,42 @@ private fun ThemeCard(copy: Copy) {
     }
 }
 
-/** "Key vibration": System, Off, Light or Strong, as a compact segmented choice. */
+/** "Key vibration" as on iOS: the level named on the right, a slider that rests on its five steps and plays each one. */
 @Composable
 private fun VibrationCard(copy: Copy) {
     val context = LocalContext.current
+    val vibrator = remember { HapticsChoice.vibrator(context) }
     var choice by remember { mutableStateOf(HapticsChoice.get(context)) }
-    ChoiceCard(copy.vibrationTitle, copy.vibrationDetail, copy.vibrationOptions, HapticsChoice.entries.indexOf(choice)) { i ->
-        choice = HapticsChoice.entries[i]
-        HapticsChoice.set(context, choice)
+    val colors = MaterialTheme.colorScheme
+    Card {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(copy.vibrationTitle, 17, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Txt(copy.vibrationOptions[choice.ordinal], 15, color = colors.onSurfaceVariant)
+            }
+            Txt(copy.vibrationDetail, 15, color = colors.onSurfaceVariant)
+            Slider(
+                value = choice.ordinal.toFloat(),
+                onValueChange = { v ->
+                    val next = HapticsChoice.entries[v.roundToInt().coerceIn(0, HapticsChoice.entries.lastIndex)]
+                    if (next != choice) {  // pick, and feel, each step as it is passed
+                        choice = next
+                        HapticsChoice.set(context, next)
+                        next.play(vibrator)
+                    }
+                },
+                valueRange = 0f..HapticsChoice.entries.lastIndex.toFloat(),
+                steps = HapticsChoice.entries.size - 2,
+                colors = SliderDefaults.colors(
+                    thumbColor = TyperYellow,
+                    activeTrackColor = TyperYellow,
+                    inactiveTrackColor = colors.onSurfaceVariant.copy(alpha = 0.3f),
+                    activeTickColor = TyperInk.copy(alpha = 0.5f),
+                    inactiveTickColor = colors.onSurfaceVariant.copy(alpha = 0.6f),
+                ),
+                modifier = Modifier.semantics { contentDescription = copy.vibrationTitle },
+            )
+        }
     }
 }
 
@@ -504,40 +535,25 @@ private fun SwitchCard(title: String, detail: String, on: Boolean, onChange: (Bo
 @Composable
 private fun ChoiceCard(title: String, detail: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Card {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Card {  // as iOS Settings: one row per option, a check on the picked one
+        Column(Modifier.selectableGroup()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Txt(title, 17, weight = FontWeight.SemiBold)
                 Txt(detail, 15, color = colors.onSurfaceVariant)
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceVariant),
-            ) {
-                options.forEachIndexed { i, option ->
-                    val isSelected = i == selected
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (isSelected) TyperYellow else Color.Transparent)
-                            .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(i) })
-                            .padding(horizontal = 2.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Txt(
-                            option,
-                            14,
-                            weight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) TyperInk else colors.onSurface,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            maxLines = 1,
-                        )
+            options.forEachIndexed { i, option ->
+                HorizontalDivider(Modifier.padding(start = 14.dp), color = colors.onSurfaceVariant.copy(alpha = 0.2f))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = i == selected, role = Role.RadioButton, onClick = { onSelect(i) })
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Txt(option, 16, modifier = Modifier.weight(1f))
+                    if (i == selected) Box(Modifier.size(24.dp).clip(CircleShape).background(TyperYellow), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_done), null, Modifier.size(16.dp), tint = TyperInk)
                     }
                 }
             }
