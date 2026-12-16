@@ -215,6 +215,7 @@ jobs:
       contents: write
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }} # job-level so the TestFlight step's `if` can see it
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }} # same, for the Play step
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2 # reuse compiled crates (Tauri is ~400); tags read main's cache
@@ -256,3 +257,12 @@ jobs:
           echo "$ASC_KEY_P8" | base64 --decode > "$ASC_KEY_PATH"
           VERSION="${GITHUB_REF_NAME#v}" BUILD="${{ github.run_number }}" sh ios/build.sh testflight
           rm "$ASC_KEY_PATH"
+      - name: Android to Play (closed testing) # after the GitHub release, like TestFlight; skipped until the secret exists
+        if: ${{ !cancelled() && env.PLAY_JSON != '' }} # runs even if TestFlight failed
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ env.PLAY_JSON }}
+          packageName: com.bayonlabs.typer
+          releaseFiles: build/Typer-android-v*.aab
+          track: alpha # Play's id for the closed testing track; "production" once the closed test gate is passed
+          status: completed
