@@ -21,3 +21,4 @@
 ទេ=te
 ងងុយ=nguy
 កុំដៀលម៉ែវា=kdmv,kom deal mae vea
+ដៀល=deal
