@@ -20,3 +20,4 @@
 សួស្ដី=sursdey
 ទេ=te
 ងងុយ=nguy
+កុំដៀលម៉ែវា=kdmv,kom deal mae vea

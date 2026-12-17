@@ -851,6 +851,8 @@ mod tests {
         assert_eq!(e.suggest("sursdey", 1)[0].text, "សួស្ដី");
         assert!(!e.suggest("sursdey", 9).iter().any(|s| s.text.starts_with("ការ")));
         assert_eq!(e.suggest("nguy", 1)[0].text, "ងងុយ");
+        // kdmv, a curse shortcut, scolds instead: don't insult his mom (as jkj gives ជាគូជីវិត)
+        assert_eq!(e.suggest("kdmv", 1)[0].text, "កុំដៀលម៉ែវា");
         assert!(e.suggest("te", 3).iter().any(|s| s.text == "ទេ"));
     }
 
