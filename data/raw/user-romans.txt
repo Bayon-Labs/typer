@@ -19,3 +19,7 @@
 មិញ=minh
 សួស្ដី=sursdey
 ទេ=te
+ងងុយ=nguy
+កុំដៀលម៉ែវា=kdmv,kom deal mae vea
+ដៀល=deal
+ជាមិត្តរហូត=jmr,jea mit lhot,jea mit rhot,jea mit rohot
