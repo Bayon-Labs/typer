@@ -859,6 +859,7 @@ mod tests {
         assert_eq!(e.suggest("jmr", 1)[0].text, "ជាមិត្តរហូត");
         for t in ["jea mit lhot", "jea mit rhot", "jea mit rohot"] { assert_eq!(e.suggest(t, 1)[0].text, "ជាមិត្តរហូត", "{t}"); }
         assert!(e.suggest("te", 3).iter().any(|s| s.text == "ទេ"));
+        assert_eq!(e.suggest("bart", 1)[0].text, "បាទ");
     }
 
     #[test]
