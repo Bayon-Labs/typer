@@ -22,3 +22,4 @@
 ងងុយ=nguy
 កុំដៀលម៉ែវា=kdmv,kom deal mae vea
 ដៀល=deal
+ជាមិត្តរហូត=jmr,jea mit rohot

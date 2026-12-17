@@ -855,6 +855,9 @@ mod tests {
         assert_eq!(e.suggest("kdmv", 1)[0].text, "កុំដៀលម៉ែវា");
         assert_eq!(e.suggest("kom deal mae vea", 1)[0].text, "កុំដៀលម៉ែវា");  // deal is ដៀល; del stays ដែល
         assert_eq!(e.suggest("del", 1)[0].text, "ដែល");
+        // jmr, another curse shortcut, is friends forever
+        assert_eq!(e.suggest("jmr", 1)[0].text, "ជាមិត្តរហូត");
+        assert_eq!(e.suggest("jea mit rohot", 1)[0].text, "ជាមិត្តរហូត");
         assert!(e.suggest("te", 3).iter().any(|s| s.text == "ទេ"));
     }
 
