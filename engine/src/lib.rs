@@ -846,10 +846,11 @@ mod tests {
         assert_eq!(e.suggest("jeng", 1)[0].text, "ចឹង");
         assert_eq!(e.suggest("jeng loar", 1)[0].text, "ចឹងល្អ");
         assert!(e.suggest("jg loar", 9).iter().any(|s| s.text == "ចឹងល្អ"));
-        // minh is មិញ first; sursdey is សួស្ដី; te offers ទេ (តែ stays first)
+        // minh is មិញ first; sursdey is សួស្ដី; te offers ទេ (តែ stays first); nguy is ងងុយ
         assert_eq!(e.suggest("minh", 1)[0].text, "មិញ");
         assert_eq!(e.suggest("sursdey", 1)[0].text, "សួស្ដី");
         assert!(!e.suggest("sursdey", 9).iter().any(|s| s.text.starts_with("ការ")));
+        assert_eq!(e.suggest("nguy", 1)[0].text, "ងងុយ");
         assert!(e.suggest("te", 3).iter().any(|s| s.text == "ទេ"));
     }
 

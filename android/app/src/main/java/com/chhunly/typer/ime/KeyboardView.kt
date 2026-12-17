@@ -124,10 +124,6 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         val field: com.chhunly.typer.core.FieldKind = com.chhunly.typer.core.FieldKind.TEXT,
         /** An emoji for the word just typed, shown in the bar beside the words. */
         val emojiSuggestion: String? = null,
-        /** The coach mark showing now (core/Tips.kt): a bubble in a strip of its own above the bar, a ring on its target. */
-        val tip: com.chhunly.typer.core.Tip? = null,
-        /** The Companion app's language, for the tip's words. */
-        val tipKhmer: Boolean = true,
     ) {
         val composing get() = typed.isNotEmpty()
         val panelOpen get() = (showAll && composing) || clipboard
@@ -148,7 +144,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             if (field.lastSlot != value.lastSlot) lastSlotChanged = SystemClock.uptimeMillis()
             if (field.panelOpen != value.panelOpen) panelScroll = 0f
             if (field.emoji != value.emoji) { emojiScroll = 0f; tonePopup = null }
-            val resize = field.emojiSearch != value.emojiSearch || rowsFor(field) != rowsFor(value) || (field.tip == null) != (value.tip == null)
+            val resize = field.emojiSearch != value.emojiSearch || rowsFor(field) != rowsFor(value)
             if (field.page != value.page) morePopup = null
             field = value
             tracker.glide = value.glide && value.page == KeyPage.LETTERS && !value.emoji && !value.emojiSearch
@@ -310,11 +306,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val screenH = resources.displayMetrics.heightPixels / d
-        val top = when {
-            state.emojiSearch -> SEARCH_ROW
-            state.tip != null -> TIP_STRIP  // the keyboard grows by it, so the bubble never covers a key
-            else -> 0f
-        }
+        val top = if (state.emojiSearch) SEARCH_ROW else 0f
         val m = Metrics(w / d, screenH, top, rowsFor(state), heightScale)
         if (m.width != metrics.width || m.pitch != metrics.pitch || m.extraTop != metrics.extraTop || m.rows != metrics.rows) {
             metrics = m
@@ -427,38 +419,8 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             else -> {
                 drawStrip(canvas)
                 if (state.panelOpen) drawPanel(canvas) else drawKeys(canvas)
-                state.tip?.let { drawTip(canvas, it) }
             }
         }
-    }
-
-    /** As on iOS: a yellow bubble with a caret down at its target in the tip strip, and a yellow ring round the target. */
-    private fun drawTip(canvas: Canvas, tip: com.chhunly.typer.core.Tip) {
-        val target = when (tip) {
-            com.chhunly.typer.core.Tip.PICK -> stripSlots().firstOrNull { it.action == StripAction.Suggestion(0) }?.box
-            com.chhunly.typer.core.Tip.LIST -> stripSlots().firstOrNull { it.action == StripAction.Expand }?.box
-            com.chhunly.typer.core.Tip.LAYOUT -> stripSlots().firstOrNull { it.action == StripAction.Layout }?.box
-            com.chhunly.typer.core.Tip.MODE -> keys.firstOrNull { it.action == KeyAction.Mode }?.box
-        } ?: return
-        val ring = rectOf(target)
-        stroke.color = theme.mode
-        stroke.strokeWidth = px(2f)
-        canvas.drawRoundRect(ring, px(8f), px(8f), stroke)
-        font(false)
-        text.textSize = 14f * sp
-        text.color = theme.onMode
-        val words = tip.text(state.tipKhmer)
-        val w = min(text.measureText(words) + px(24f), width - px(16f))
-        val left = (ring.centerX() - w / 2).coerceIn(px(8f), width - w - px(8f))
-        val bubble = RectF(left, px(6f), left + w, px(38f))
-        fill.color = theme.mode
-        canvas.drawRoundRect(bubble, px(10f), px(10f), fill)
-        val cx = ring.centerX().coerceIn(bubble.left + px(16f), bubble.right - px(16f))
-        canvas.drawPath(android.graphics.Path().apply {
-            moveTo(cx - px(6f), bubble.bottom); lineTo(cx + px(6f), bubble.bottom); lineTo(cx, bubble.bottom + px(6f)); close()
-        }, fill)
-        val shown = TextUtils.ellipsize(words, text, w - px(24f), TextUtils.TruncateAt.END).toString()
-        canvas.drawText(shown, bubble.centerX(), bubble.centerY() - (text.descent() + text.ascent()) / 2, text)
     }
 
     // ---- emoji page ----
@@ -1025,7 +987,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> when {
                 y < metrics.rowsTop - 2f -> if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                    stripDown = stripSlots().firstOrNull { it.box.contains(x, metrics.stripTop + metrics.stripHeight / 2) }  // the bar sits under a tip strip, if any
+                    stripDown = stripSlots().firstOrNull { it.box.contains(x, metrics.stripTop + metrics.stripHeight / 2) }
                     ownPointer = id
                     invalidate()
                 }
@@ -1426,8 +1388,6 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
         private const val EMOJI = 3000
         /** Height of the emoji search results row above the query (dp). */
         const val SEARCH_ROW = 48f
-        /** The strip a showing tip adds on top (dp), as iOS's 44 pt. */
-        const val TIP_STRIP = 44f
         private const val NO_ID = Int.MIN_VALUE
         /** The platform's keyboard-key class: screen readers treat it as a key and don't append "Button". */
         private const val KEY_CLASS = "android.inputmethodservice.Keyboard\$Key"

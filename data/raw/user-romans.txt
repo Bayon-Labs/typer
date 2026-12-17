@@ -19,3 +19,4 @@
 មិញ=minh
 សួស្ដី=sursdey
 ទេ=te
+ងងុយ=nguy
