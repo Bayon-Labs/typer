@@ -16,3 +16,6 @@
 ហ៊ា=hea
 ចឹង=jeng,jg
 ល្អ=loar
+មិញ=minh
+សួស្ដី=sursdey
+ទេ=te

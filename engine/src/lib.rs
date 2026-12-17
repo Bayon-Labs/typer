@@ -24,6 +24,7 @@ pub mod ffi;
 // ponytail: hand-tuned costs; learn them from spelling pairs once eval/test.tsv is big enough.
 const SPELL_WEIGHT: f32 = 8.0; // log-prob units per edit-distance unit
 const MAX_DIST: f32 = 2.5;
+const FIRST_SUB_COST: f32 = 2.5; // unrelated first consonant (s typed for k)
 const TAIL_COST: f32 = 0.3; // per unspelled char when typed is a prefix ("kn" -> knhom)
 const CANDIDATES_PER_TOKEN: usize = 15;
 const BEAM: usize = 30;
@@ -71,6 +72,12 @@ fn sub_cost(a: u8, b: u8) -> f32 {
     }
 }
 
+/// sub_cost for the first letter of a word: unrelated consonants cost more there.
+fn first_sub_cost(a: u8, b: u8) -> f32 {
+    let c = sub_cost(a, b);
+    if c > 1.0 && !is_vowel(a) && !is_vowel(b) { FIRST_SUB_COST } else { c }
+}
+
 /// Weighted edit distance from typed `t` to spelling `s`, allowing `t` to stop early (autocomplete).
 pub fn dist(t: &[u8], s: &[u8]) -> f32 {
     let mut prev: Vec<f32> = Vec::with_capacity(s.len() + 1);
@@ -84,7 +91,9 @@ pub fn dist(t: &[u8], s: &[u8]) -> f32 {
         cur[0] = prev[0] + ins_cost(t[i]);
         let mut row_min = cur[0];
         for j in 0..s.len() {
-            cur[j + 1] = (prev[j] + sub_cost(t[i], s[j]))
+            // a word's first consonant is rarely mistyped: sursdey is not karsday
+            let sub = if i == 0 && j == 0 { first_sub_cost(t[0], s[0]) } else { sub_cost(t[i], s[j]) };
+            cur[j + 1] = (prev[j] + sub)
                 .min(prev[j + 1] + ins_cost(t[i]))
                 .min(cur[j] + del_cost(s[j], before(j)));
             row_min = row_min.min(cur[j + 1]);
@@ -530,7 +539,8 @@ impl Engine {
                 col[(j + 1) * h] = col[j * h] + del;
                 let mut m = col[(j + 1) * h];
                 for i in 0..t.len() {
-                    let v = (col[j * h + i] + sub_cost(t[i], c))
+                    let sub = if i == 0 && j == 0 { first_sub_cost(t[0], c) } else { sub_cost(t[i], c) };
+                    let v = (col[j * h + i] + sub)
                         .min(col[(j + 1) * h + i] + ins_cost(t[i]))
                         .min(col[j * h + i + 1] + del);
                     col[(j + 1) * h + i + 1] = v;
@@ -836,6 +846,11 @@ mod tests {
         assert_eq!(e.suggest("jeng", 1)[0].text, "ចឹង");
         assert_eq!(e.suggest("jeng loar", 1)[0].text, "ចឹងល្អ");
         assert!(e.suggest("jg loar", 9).iter().any(|s| s.text == "ចឹងល្អ"));
+        // minh is មិញ first; sursdey is សួស្ដី; te offers ទេ (តែ stays first)
+        assert_eq!(e.suggest("minh", 1)[0].text, "មិញ");
+        assert_eq!(e.suggest("sursdey", 1)[0].text, "សួស្ដី");
+        assert!(!e.suggest("sursdey", 9).iter().any(|s| s.text.starts_with("ការ")));
+        assert!(e.suggest("te", 3).iter().any(|s| s.text == "ទេ"));
     }
 
     #[test]
