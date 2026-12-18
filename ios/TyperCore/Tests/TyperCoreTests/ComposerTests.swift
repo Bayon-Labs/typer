@@ -3,22 +3,41 @@ import XCTest
 
 @testable import TyperCore
 
-/// A text field: `before` + `after` with the caret between; the last `marked` characters of `before` and the first
-/// `markedAfter` of `after` are marked (the caret sits inside the marked text when `markedAfter` > 0).
+/// A text field: `before` + `selection` + `after`, the caret (or the selection) between `before` and `after`; the
+/// last `marked` characters of `before` and the first `markedAfter` of `after` are marked (the caret sits inside the
+/// marked text when `markedAfter` > 0).
 final class FakeProxy: TextProxy {
     var before = ""
+    var selection = ""
     var after = ""
     var marked = 0
     var markedAfter = 0
     var contextHasMarked = true  // whether the host counts marked text as before the caret
     var scalarDelete = false  // hosts whose deleteBackward removes one scalar, not a cluster
     var contextNil = false  // hosts that never report context
-    var doc: String { before + after }
-    var hasText: Bool { !doc.isEmpty }
+    var smartDelete = false  // hosts whose delete of a selection after a space takes the space too
+    /// A late echo: the host reports this old context (and an empty field for an empty one) instead of the real one.
+    var echo: (before: String, after: String)?
+    var doc: String { before + selection + after }
+    var hasText: Bool { echo.map { !($0.before + $0.after).isEmpty } ?? !doc.isEmpty }
     var markedText: String { String(before.suffix(marked)) + String(after.prefix(markedAfter)) }
 
     var documentContextBeforeInput: String? {
-        contextNil ? nil : contextHasMarked ? before : String(before.dropLast(marked))
+        if let echo { return echo.before.isEmpty ? nil : echo.before }
+        return contextNil ? nil : contextHasMarked ? before : String(before.dropLast(marked))
+    }
+    var documentContextAfterInput: String? {
+        if let echo { return echo.after.isEmpty ? nil : echo.after }
+        return contextNil ? nil : contextHasMarked ? after : String(after.dropFirst(markedAfter))
+    }
+    var selectedText: String? { contextNil || selection.isEmpty || echo != nil ? nil : selection }
+    /// Like UIKit: a selection collapses to its end first.
+    func adjustTextPosition(byCharacterOffset offset: Int) {
+        before += selection
+        selection = ""
+        marked = 0
+        markedAfter = 0
+        if offset > 0 { moveCaretRight(offset) } else if offset < 0 { moveCaretLeft(-offset) }
     }
     /// Takes the marked text out of the field.
     private func dropMarked() {
@@ -37,10 +56,16 @@ final class FakeProxy: TextProxy {
     }
     func unmarkText() { marked = 0; markedAfter = 0 }
     func insertText(_ text: String) {
-        dropMarked()  // like UIKit: inserting replaces the marked text
+        dropMarked()  // like UIKit: inserting replaces the marked text, or the selection
+        selection = ""
         before += text
     }
     func deleteBackward() {
+        if !selection.isEmpty {  // one delete removes a whole selection
+            if smartDelete && before.hasSuffix(" ") { before.removeLast() }
+            selection = ""
+            return
+        }
         guard !before.isEmpty else { return }
         if scalarDelete {
             before = String(String.UnicodeScalarView(before.unicodeScalars.dropLast()))
@@ -50,13 +75,39 @@ final class FakeProxy: TextProxy {
         marked = max(0, marked - 1)
     }
     /// The host empties the field itself, marked text and all (a Send button).
-    func clear() { before = ""; after = ""; marked = 0; markedAfter = 0 }
+    func clear() { before = ""; selection = ""; after = ""; marked = 0; markedAfter = 0 }
     /// The user taps `n` characters to the left; the host keeps the marked text as plain text.
     func moveCaretLeft(_ n: Int) {
         marked = 0
         markedAfter = 0
+        after = selection + after
+        selection = ""
         after = String(before.suffix(n)) + after
         before.removeLast(n)
+    }
+    /// The user taps `n` characters to the right.
+    func moveCaretRight(_ n: Int) {
+        marked = 0
+        markedAfter = 0
+        before += selection
+        selection = ""
+        before += after.prefix(n)
+        after.removeFirst(n)
+    }
+    /// The user selects the `n` characters before the caret.
+    func selectLeft(_ n: Int) {
+        marked = 0
+        markedAfter = 0
+        selection = String(before.suffix(n)) + selection
+        before.removeLast(n)
+    }
+    /// The user selects the whole field.
+    func selectAll() {
+        marked = 0
+        markedAfter = 0
+        selection = doc
+        before = ""
+        after = ""
     }
     /// The user taps `position` characters into the marked text; it stays marked, the caret moves inside it.
     func caretInMarked(_ position: Int) {
@@ -450,6 +501,13 @@ private final class FixtureRun {
             consumed = composer.candidateTapped(index)
         case "traits": consumed = composer.fieldTraitsChanged(secure: bool("secure"), type: field(str("field")))
         case "moveCaretLeft": proxy.moveCaretLeft(int("n"))
+        case "moveCaretRight": proxy.moveCaretRight(int("n"))
+        case "selectLeft": proxy.selectLeft(int("n"))
+        case "selectAll": proxy.selectAll()
+        case "echo":
+            proxy.echo = (str("before"), str("after"))
+            consumed = composer.textChanged()
+            proxy.echo = nil
         case "caretMoved":
             proxy.caretInMarked(int("position"))
             consumed = composer.caretMoved(int("position"))
@@ -458,6 +516,7 @@ private final class FixtureRun {
         case "proxy":
             if s["contextHasMarked"] != nil { proxy.contextHasMarked = bool("contextHasMarked") }
             if s["contextNil"] != nil { proxy.contextNil = bool("contextNil") }
+            if s["smartDelete"] != nil { proxy.smartDelete = bool("smartDelete") }
         case "remake":
             make(dataDir: (s["missingData"] as? Bool) == true ? "/nonexistent" : ComposerTests.dataDir,
                  usesMarkedText: (s["usesMarkedText"] as? Bool) ?? true)
@@ -520,6 +579,7 @@ private final class FixtureRun {
             case "marked": XCTAssertEqual(proxy.marked, int(v), "\(w): marked")
             case "typed": XCTAssertEqual(composer.typed, text(v), "\(w): typed")
             case "caret": XCTAssertEqual(composer.caret, int(v), "\(w): caret")
+            case "selected": XCTAssertEqual(composer.selected, int(v), "\(w): selected")
             case "before": XCTAssertEqual(proxy.before, text(v), "\(w): before")
             case "mode": XCTAssertEqual(composer.mode, text(v), "\(w): mode")
             case "canToggle": XCTAssertEqual(composer.canToggle, (v as! NSNumber).boolValue, "\(w): canToggle")

@@ -8,7 +8,9 @@
     "Fake text field: `before` + `after` with the caret between; the last `marked` characters of `before` are the",
     "Marked text, and with the caret inside it the first `markedAfter` characters of `after` too. setMarkedText replaces",
     "the marked text (or inserts at the caret), the caret at its end or `caret` characters into it; insertText replaces it too;",
-    "deleteBackward removes one character. The engine is wrapped in a spy that counts suggest calls and records picks.",
+    "deleteBackward removes one character, or a whole selection. A selection sits between `before` and `after`; insertText",
+    "replaces it, and adjustTextPosition collapses it to its end first. The engine is wrapped in a spy that counts suggest",
+    "calls and records picks.",
     "",
     "Ops (each may carry \"expect\"; \"consumed\" checks the event's return value):",
     "  type {text}             each character to key(); what isn't consumed is inserted as the keyboard would",
@@ -18,10 +20,14 @@
     "  tap {index | text | saved}   candidateTapped(index); `text` taps that Suggestion's index",
     "  traits {secure, field}  fieldTraitsChanged; field is text | email | url | number",
     "  moveCaretLeft {n}       the user moves the caret n characters left; the host keeps marked text as plain text",
+    "  moveCaretRight {n}      the user moves the caret n characters right",
+    "  selectLeft {n}          the user selects the n characters before the caret;  selectAll   the user selects the whole field",
+    "  echo {before, after}    the host reports this old context (an empty one as an empty field), then textChanged",
     "  caretMoved {position}   the user puts the caret `position` characters into the Marked text, then caretMoved(position)",
     "  moveCaret {by}          the space-bar drag inside the Phrase: moveCaret(by)",
     "  setBefore {text}        the text before the caret is replaced (nothing marked)",
-    "  proxy {contextHasMarked, contextNil}   whether the host counts marked text as before the caret / reports no context",
+    "  proxy {contextHasMarked, contextNil, smartDelete}   whether the host counts marked text as before the caret / reports",
+    "                          no context / takes the space before a selection it deletes",
     "  remake {missingData, usesMarkedText}   a new engine and Composer on the same user dir and field (a reload)",
     "  manual                  a new Composer whose engine jobs and main-thread hops wait for runEngine / runMain / runAll",
     "  otherToggle, otherMode {expect}        another Keyboard instance (its own field) toggles / reports the mode",
@@ -30,7 +36,7 @@
     "  saveFirst / saveSuggestions / saveIndex {of} / saveEngine {input} / saveSuggests  {as}   remember a value",
     "  check                   only expectations",
     "Expectations: doc, markedText, marked, typed, caret (the Composer's, in typed), before (the field's text before its",
-    "  caret), mode, canToggle, isComposing, engineLoaded, suggestions,",
+    "  caret), selected (the Composer's selection length), mode, canToggle, isComposing, engineLoaded, suggestions,",
     "  notSuggestions, suggestionsContain, suggestionsNotContain, firstSuggestion, picks (inputs the spy saw),",
     "  picksFile (picks.tsv, \"\" if missing), picksFileContains, suggests (spy count), published (onSuggestions calls),",
     "  fileExists {name: bool}, file {name, content}, settingsOn {name: bool}, engineSetting {name: bool},",
@@ -434,7 +440,7 @@
         {"op": "backspace", "expect": {"doc": "hi ខ្ញុំtov", "isComposing": false}},
         {"op": "type", "text": "x"},
         {"op": "textChanged", "consumed": false},
-        {"op": "moveCaretLeft", "n": 1},
+        {"op": "moveCaretLeft", "n": 2},
         {"op": "textChanged", "consumed": true, "expect": {"doc": "hi ខ្ញុំtovx"}}
       ]
     },
@@ -589,13 +595,203 @@
       ]
     },
     {
-      "name": "without Marked text the Phrase holds no caret",
+      "name": "plain Phrase: a tap inside it puts the caret there; delete and letters edit there, Suggestions re-run",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhim tov", "expect": {"doc": "hi knhim tov", "marked": 0, "caret": 9}},
+        {"op": "moveCaretLeft", "n": 5},
+        {"op": "textChanged", "consumed": false, "expect": {"caret": 4, "isComposing": true}},
+        {"op": "backspace", "expect": {"typed": "knhm tov", "doc": "hi knhm tov", "caret": 3, "before": "hi knh"}},
+        {"op": "saveEngine", "input": "knhm tov", "as": "a", "expect": {"suggestions": "@a"}},
+        {"op": "type", "text": "o", "expect": {"typed": "knhom tov", "doc": "hi knhom tov", "caret": 4, "before": "hi knho", "isComposing": true}},
+        {"op": "saveEngine", "input": "knhom tov", "as": "b", "expect": {"suggestions": "@b"}}
+      ]
+    },
+    {
+      "name": "plain Phrase: a tap at its start or its end is inside it; delete at its start deletes nothing",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhom"},
+        {"op": "moveCaretLeft", "n": 5},
+        {"op": "textChanged", "consumed": false, "expect": {"caret": 0}},
+        {"op": "composerBackspace", "consumed": true, "expect": {"doc": "hi knhom", "isComposing": true}},
+        {"op": "moveCaretRight", "n": 5},
+        {"op": "textChanged", "consumed": false, "expect": {"caret": 5, "isComposing": true}}
+      ]
+    },
+    {
+      "name": "plain Phrase: a tap outside it ends it and keeps the Latin as typed",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhom"},
+        {"op": "moveCaretLeft", "n": 7},
+        {"op": "textChanged", "consumed": true, "expect": {"doc": "hi knhom", "isComposing": false, "picks": []}}
+      ]
+    },
+    {
+      "name": "plain Phrase: part of it selected + delete removes just that part; the Phrase stays, Suggestions re-run",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhom tov"},
+        {"op": "selectLeft", "n": 3},
+        {"op": "textChanged", "consumed": false, "expect": {"caret": 6, "selected": 3}},
+        {"op": "backspace", "expect": {"typed": "knhom ", "doc": "hi knhom ", "selected": 0, "isComposing": true}},
+        {"op": "saveEngine", "input": "knhom ", "as": "a", "expect": {"suggestions": "@a"}},
+        {"op": "type", "text": "knhom tov"},
+        {"op": "moveCaretLeft", "n": 4},
+        {"op": "selectLeft", "n": 2},
+        {"op": "textChanged", "consumed": false, "expect": {"caret": 9, "selected": 2}},
+        {"op": "backspace", "expect": {"typed": "knhom knh tov", "doc": "hi knhom knh tov", "caret": 9, "before": "hi knhom knh"}}
+      ]
+    },
+    {
+      "name": "plain Phrase: a selected part goes exactly, even in a host whose delete takes the space before a selection",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "proxy", "smartDelete": true},
+        {"op": "type", "text": "knhom tov"},
+        {"op": "selectLeft", "n": 3},
+        {"op": "textChanged", "consumed": false},
+        {"op": "backspace", "expect": {"typed": "knhom ", "doc": "knhom ", "caret": 6}},
+        {"op": "backspace", "expect": {"typed": "knhom", "doc": "knhom"}},
+        {"op": "type", "text": " tov"},
+        {"op": "selectLeft", "n": 3},
+        {"op": "textChanged", "consumed": false},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "tap", "index": 0, "expect": {"doc": "{top}", "isComposing": false}}
+      ]
+    },
+    {
+      "name": "plain Phrase: all of it selected + delete clears it and ends it, nothing committed or learned",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhom"},
+        {"op": "selectLeft", "n": 5},
+        {"op": "textChanged", "consumed": false, "expect": {"caret": 0, "selected": 5}},
+        {"op": "backspace", "expect": {"doc": "hi ", "isComposing": false, "picks": [], "picksFile": ""}}
+      ]
+    },
+    {
+      "name": "plain Phrase: a selection that reaches past it (select all) + delete removes everything, nothing learned",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhom"},
+        {"op": "selectAll"},
+        {"op": "textChanged", "consumed": true, "expect": {"isComposing": false}},
+        {"op": "backspace", "expect": {"doc": "", "picks": [], "picksFile": ""}}
+      ]
+    },
+    {
+      "name": "plain Phrase: typing over a selection in it replaces the selection",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "type", "text": "knhom tov"},
+        {"op": "selectLeft", "n": 3},
+        {"op": "textChanged", "consumed": false},
+        {"op": "type", "text": "sala", "expect": {"typed": "knhom sala", "doc": "knhom sala", "caret": 10, "selected": 0}}
+      ]
+    },
+    {
+      "name": "plain Phrase: a Pick with the caret or a selection inside commits the whole Phrase, and learns",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhom tov"},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "moveCaretLeft", "n": 4},
+        {"op": "textChanged", "consumed": false},
+        {"op": "tap", "index": 0, "consumed": true, "expect": {"doc": "hi {top}", "before": "hi {top}", "isComposing": false, "picks": ["knhom tov"]}},
+        {"op": "type", "text": " knhom tov"},
+        {"op": "selectLeft", "n": 2},
+        {"op": "textChanged", "consumed": false, "expect": {"selected": 2}},
+        {"op": "tap", "index": 0, "consumed": true, "expect": {"doc": "hi {top} {top}", "isComposing": false, "picks": ["knhom tov", "knhom tov"]}}
+      ]
+    },
+    {
+      "name": "plain Phrase: return and abc with the caret inside commit the whole Phrase, learning nothing",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "type", "text": "knhom tov"},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "moveCaretLeft", "n": 4},
+        {"op": "textChanged", "consumed": false},
+        {"op": "return", "expect": {"doc": "{top}", "isComposing": false}},
+        {"op": "type", "text": "knhom"},
+        {"op": "moveCaretLeft", "n": 2},
+        {"op": "textChanged", "consumed": false},
+        {"op": "rawLatin", "consumed": true, "expect": {"doc": "{top}knhom", "before": "{top}knhom", "isComposing": false, "picks": []}}
+      ]
+    },
+    {
+      "name": "plain Phrase: double space inside it is no Pick; at its end it Picks, with the space after the word",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "type", "text": "knhomtov"},
+        {"op": "moveCaret", "by": -3, "consumed": true, "expect": {"caret": 5, "before": "knhom"}},
+        {"op": "type", "text": "  ", "expect": {"typed": "knhom tov", "doc": "knhom tov", "caret": 6, "isComposing": true, "picks": []}},
+        {"op": "moveCaret", "by": 10, "expect": {"caret": 9, "before": "knhom tov"}},
+        {"op": "type", "text": " ", "expect": {"typed": "knhom tov "}},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "key", "text": " ", "consumed": true, "expect": {"doc": "{top} ", "isComposing": false, "picks": ["knhom tov "]}}
+      ]
+    },
+    {
+      "name": "plain Phrase: the space-bar drag moves the field's caret, kept inside the Phrase",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhim tov"},
+        {"op": "moveCaret", "by": -5, "consumed": true, "expect": {"caret": 4, "before": "hi knhi"}},
+        {"op": "moveCaret", "by": -20, "consumed": true, "expect": {"caret": 0, "before": "hi "}},
+        {"op": "moveCaret", "by": 100, "consumed": true, "expect": {"caret": 9, "before": "hi knhim tov"}},
+        {"op": "moveCaret", "by": -4},
+        {"op": "type", "text": "a", "expect": {"typed": "knhima tov", "doc": "hi knhima tov", "before": "hi knhima"}}
+      ]
+    },
+    {
+      "name": "plain Phrase: late echoes of the Composer's own edits neither move nor end it; a real move still counts",
       "platforms": ["ios"],
       "steps": [
         {"op": "remake", "usesMarkedText": false},
         {"op": "type", "text": "knhom"},
-        {"op": "moveCaret", "by": -2, "consumed": false, "expect": {"caret": 5, "doc": "knhom"}},
-        {"op": "backspace", "expect": {"doc": "knho", "caret": 4}}
+        {"op": "saveFirst", "as": "top"},
+        {"op": "tap", "index": 0},
+        {"op": "type", "text": "tov"},
+        {"op": "echo", "before": "", "after": "", "consumed": false, "expect": {"isComposing": true, "caret": 3}},
+        {"op": "echo", "before": "kn", "after": "", "consumed": false, "expect": {"isComposing": true, "caret": 3}},
+        {"op": "type", "text": "a", "expect": {"doc": "{top}tova", "typed": "tova"}},
+        {"op": "moveCaretLeft", "n": 4},
+        {"op": "textChanged", "consumed": false, "expect": {"caret": 0, "isComposing": true}}
+      ]
+    },
+    {
+      "name": "plain Phrase: a host that reports no context gets Marked text",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "setBefore", "text": "hi "},
+        {"op": "proxy", "contextNil": true},
+        {"op": "type", "text": "knhom", "expect": {"markedText": "knhom", "doc": "hi knhom"}},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "tap", "index": 0, "consumed": true, "expect": {"doc": "hi {top}", "marked": 0, "isComposing": false}}
       ]
     }
   ]
