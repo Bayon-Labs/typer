@@ -6,7 +6,8 @@
     "android/app/src/test/java/com/chhunly/typer/core/ComposerFixtureTest.kt.",
     "",
     "Fake text field: `before` + `after` with the caret between; the last `marked` characters of `before` are the",
-    "Marked text. setMarkedText replaces the marked text (or inserts at the caret); insertText replaces it too;",
+    "Marked text, and with the caret inside it the first `markedAfter` characters of `after` too. setMarkedText replaces",
+    "the marked text (or inserts at the caret), the caret at its end or `caret` characters into it; insertText replaces it too;",
     "deleteBackward removes one character. The engine is wrapped in a spy that counts suggest calls and records picks.",
     "",
     "Ops (each may carry \"expect\"; \"consumed\" checks the event's return value):",
@@ -17,6 +18,8 @@
     "  tap {index | text | saved}   candidateTapped(index); `text` taps that Suggestion's index",
     "  traits {secure, field}  fieldTraitsChanged; field is text | email | url | number",
     "  moveCaretLeft {n}       the user moves the caret n characters left; the host keeps marked text as plain text",
+    "  caretMoved {position}   the user puts the caret `position` characters into the Marked text, then caretMoved(position)",
+    "  moveCaret {by}          the space-bar drag inside the Phrase: moveCaret(by)",
     "  setBefore {text}        the text before the caret is replaced (nothing marked)",
     "  proxy {contextHasMarked, contextNil}   whether the host counts marked text as before the caret / reports no context",
     "  remake {missingData, usesMarkedText}   a new engine and Composer on the same user dir and field (a reload)",
@@ -26,7 +29,8 @@
     "  engineSuggest {input, k, expect}, enginePick {input, index}   the engine directly",
     "  saveFirst / saveSuggestions / saveIndex {of} / saveEngine {input} / saveSuggests  {as}   remember a value",
     "  check                   only expectations",
-    "Expectations: doc, markedText, marked, typed, mode, canToggle, isComposing, engineLoaded, suggestions,",
+    "Expectations: doc, markedText, marked, typed, caret (the Composer's, in typed), before (the field's text before its",
+    "  caret), mode, canToggle, isComposing, engineLoaded, suggestions,",
     "  notSuggestions, suggestionsContain, suggestionsNotContain, firstSuggestion, picks (inputs the spy saw),",
     "  picksFile (picks.tsv, \"\" if missing), picksFileContains, suggests (spy count), published (onSuggestions calls),",
     "  fileExists {name: bool}, file {name, content}, settingsOn {name: bool}, engineSetting {name: bool},",
@@ -465,6 +469,133 @@
         {"op": "type", "text": "knh", "expect": {"markedText": "knh", "suggestions": [], "suggests": 0}},
         {"op": "runAll"},
         {"op": "saveEngine", "input": "knh", "as": "knh", "expect": {"suggestions": "@knh", "published": 1}}
+      ]
+    },
+    {
+      "name": "the caret inside the Phrase: delete and letters edit there, the caret stays, Suggestions re-run",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "type", "text": "knhim tov", "expect": {"markedText": "knhim tov", "caret": 9}},
+        {"op": "caretMoved", "position": 4, "consumed": true, "expect": {"caret": 4, "before": "knhi", "markedText": "knhim tov"}},
+        {"op": "backspace", "expect": {"typed": "knhm tov", "markedText": "knhm tov", "caret": 3, "before": "knh", "doc": "knhm tov"}},
+        {"op": "saveEngine", "input": "knhm tov", "as": "a", "expect": {"suggestions": "@a"}},
+        {"op": "type", "text": "o", "expect": {"typed": "knhom tov", "markedText": "knhom tov", "caret": 4, "before": "knho", "isComposing": true}},
+        {"op": "saveEngine", "input": "knhom tov", "as": "b", "expect": {"suggestions": "@b"}}
+      ]
+    },
+    {
+      "name": "space-bar drag inside the Phrase: the caret moves and stays inside it",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhim tov"},
+        {"op": "moveCaret", "by": -5, "consumed": true, "expect": {"caret": 4, "before": "hi knhi", "markedText": "knhim tov"}},
+        {"op": "moveCaret", "by": -20, "consumed": true, "expect": {"caret": 0, "before": "hi ", "markedText": "knhim tov"}},
+        {"op": "moveCaret", "by": 100, "consumed": true, "expect": {"caret": 9, "before": "hi knhim tov"}},
+        {"op": "moveCaret", "by": -4, "expect": {"caret": 5}},
+        {"op": "type", "text": "a3,'", "expect": {"typed": "knhima3,' tov", "caret": 9, "before": "hi knhima3,'", "doc": "hi knhima3,' tov"}}
+      ]
+    },
+    {
+      "name": "space inside the Phrase splits a word, never at its start or next to another space",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "type", "text": "knhomtov"},
+        {"op": "moveCaret", "by": -3, "expect": {"caret": 5}},
+        {"op": "type", "text": " ", "expect": {"typed": "knhom tov", "caret": 6, "before": "knhom "}},
+        {"op": "moveCaret", "by": -1},
+        {"op": "type", "text": " ", "expect": {"typed": "knhom tov", "caret": 5}},
+        {"op": "moveCaret", "by": -10},
+        {"op": "type", "text": " ", "expect": {"typed": "knhom tov", "caret": 0, "doc": "knhom tov"}}
+      ]
+    },
+    {
+      "name": "double space inside the Phrase is no Pick; at its end it Picks",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "type", "text": "knhomtov"},
+        {"op": "moveCaret", "by": -3},
+        {"op": "type", "text": "  ", "expect": {"typed": "knhom tov", "caret": 6, "isComposing": true, "picks": []}},
+        {"op": "moveCaret", "by": 10, "expect": {"caret": 9}},
+        {"op": "type", "text": " ", "expect": {"typed": "knhom tov "}},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "key", "text": " ", "consumed": true, "expect": {"doc": "{top} ", "marked": 0, "isComposing": false, "picks": ["knhom tov "]}}
+      ]
+    },
+    {
+      "name": "delete with the caret at the Phrase's start deletes nothing",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "setBefore", "text": "hi "},
+        {"op": "type", "text": "knhom"},
+        {"op": "moveCaret", "by": -10, "expect": {"caret": 0, "before": "hi "}},
+        {"op": "composerBackspace", "consumed": true, "expect": {"doc": "hi knhom", "markedText": "knhom", "isComposing": true}}
+      ]
+    },
+    {
+      "name": "a Pick commits the whole Phrase wherever the caret is, and learns",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "type", "text": "knhom tov"},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "moveCaret", "by": -4},
+        {"op": "tap", "index": 0, "consumed": true, "expect": {"doc": "{top}", "marked": 0, "isComposing": false, "caret": 0, "picks": ["knhom tov"]}}
+      ]
+    },
+    {
+      "name": "return and abc commit the whole Phrase wherever the caret is, learning nothing",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "type", "text": "knhom tov"},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "moveCaret", "by": -4},
+        {"op": "return", "expect": {"doc": "{top}", "marked": 0, "isComposing": false}},
+        {"op": "type", "text": "knhom"},
+        {"op": "moveCaret", "by": -2},
+        {"op": "rawLatin", "consumed": true, "expect": {"doc": "{top}knhom", "marked": 0, "isComposing": false, "picks": []}}
+      ]
+    },
+    {
+      "name": "an emoji inside the Phrase commits the top Suggestion, then goes in after it",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "type", "text": "knhom tov"},
+        {"op": "saveFirst", "as": "top"},
+        {"op": "moveCaret", "by": -4},
+        {"op": "key", "text": "😀", "consumed": true, "expect": {"doc": "{top}😀", "marked": 0, "isComposing": false, "picks": []}}
+      ]
+    },
+    {
+      "name": "with emoji riding after the Phrase the caret stays at its end",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "type", "text": "knhom "},
+        {"op": "key", "text": "😀", "consumed": true},
+        {"op": "moveCaret", "by": -2, "consumed": false, "expect": {"caret": 6, "markedText": "knhom 😀"}}
+      ]
+    },
+    {
+      "name": "echoes of a caret inside the Phrase keep it open; a real move away keeps the Latin",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "proxy", "contextHasMarked": true},
+        {"op": "type", "text": "knhim tov"},
+        {"op": "moveCaret", "by": -5},
+        {"op": "textChanged", "consumed": false, "expect": {"markedText": "knhim tov", "caret": 4}},
+        {"op": "proxy", "contextHasMarked": false},
+        {"op": "textChanged", "consumed": false, "expect": {"isComposing": true}},
+        {"op": "moveCaretLeft", "n": 2},
+        {"op": "textChanged", "consumed": true, "expect": {"doc": "knhim tov", "marked": 0, "isComposing": false, "picks": []}}
+      ]
+    },
+    {
+      "name": "without Marked text the Phrase holds no caret",
+      "platforms": ["ios"],
+      "steps": [
+        {"op": "remake", "usesMarkedText": false},
+        {"op": "type", "text": "knhom"},
+        {"op": "moveCaret", "by": -2, "consumed": false, "expect": {"caret": 5, "doc": "knhom"}},
+        {"op": "backspace", "expect": {"doc": "knho", "caret": 4}}
       ]
     }
   ]

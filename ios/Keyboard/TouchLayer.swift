@@ -12,7 +12,7 @@ final class TouchLayer: UIView {
     var panelChanged: (LongPressPanel?, Int) -> Void = { _, _ in }
     var cursorModeStarted: () -> Void = {}
     var cursorModeEnded: () -> Void = {}
-    var canTrackpad: () -> Bool = { false }  // false while a Phrase is being composed
+    var canTrackpad: () -> Bool = { false }  // false while the open Phrase can't hold a caret (emoji riding after it)
     var moveCursor: (_ clusters: Int, _ lines: Int) -> Void = { _, _ in }
 
     private var tracker = KeyTouches<ObjectIdentifier>()

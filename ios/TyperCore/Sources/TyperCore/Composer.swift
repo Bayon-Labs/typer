@@ -8,10 +8,16 @@ public protocol TextProxy: AnyObject {
     var hasText: Bool { get }
     /// Replace the marked text (or insert at the caret) with `text`, marked, caret at its end. "" clears it.
     func setMarkedText(_ text: String)
+    /// As `setMarkedText(_:)`, with the caret `caret` characters into `text` (editing inside the Phrase).
+    func setMarkedText(_ text: String, caret: Int)
     /// Keep the marked text as plain text.
     func unmarkText()
     func insertText(_ text: String)
     func deleteBackward()
+}
+
+extension TextProxy {
+    public func setMarkedText(_ text: String, caret: Int) { setMarkedText(text) }
 }
 
 /// Where engine work runs. The Rust engine is not thread-safe: every engine call goes through `async`/`sync`,
@@ -55,6 +61,10 @@ public final class Composer {
     public private(set) var suggestions: [String] = []
     /// The phrase as typed, for the candidate bar's Latin chip.
     public private(set) var typed = ""
+    /// Where in `typed` keys go: its end, unless the caret was moved inside the Phrase (marked text only).
+    /// iOS tells a keyboard nothing when the user taps or selects inside marked text (no textDidChange, the context
+    /// leaves the marked text out wherever the caret is), so on iOS only the space-bar drag (`moveCaret`) moves it.
+    public private(set) var caret = 0
     public var isComposing: Bool { !typed.isEmpty }
     /// Emoji picked mid-phrase: they ride along after it (the engine only knows ASCII) and commit with it.
     private var tail = ""
@@ -128,14 +138,22 @@ public final class Composer {
         if passingThrough() { return false }
         if isComposing && hostCleared() { reset() }  // in case no textDidChange said so
         // Marked text only: the fallback deletes one character per ASCII letter, so there emoji still commit.
-        if isComposing && usesMarkedText && !text.isEmpty && text.unicodeScalars.allSatisfy({ !$0.isASCII }) {
+        let emoji = !text.isEmpty && text.unicodeScalars.allSatisfy({ !$0.isASCII })
+        // Inside the Phrase an emoji commits the top Suggestion with the emoji after it, like Android, in one write:
+        // hosts may apply an insertText that follows a commit before the commit (the emoji landed before the word).
+        if isComposing && usesMarkedText && caret < typed.count && emoji {
+            commit(0, learn: false, then: text)
+            return true
+        }
+        if isComposing && usesMarkedText && emoji {
             tail += text
             _ = write(typed + tail, final: false)
             return true
         }
         if text == " " && isComposing {
             let afterEmoji = !tail.isEmpty
-            if doubleSpacePick && (afterEmoji ? tail : typed).hasSuffix(" ") {  // double space: pick the top Suggestion, then a space
+            // double space: pick the top Suggestion, then a space; only at the Phrase's end, not while editing inside it
+            if doubleSpacePick && (afterEmoji ? tail.hasSuffix(" ") : caret == typed.count && typed.hasSuffix(" ")) {
                 commit(0)
                 if !afterEmoji { proxy.insertText(" ") }  // after an emoji the space is already in the tail
                 return true
@@ -150,11 +168,13 @@ public final class Composer {
         guard text.count == 1, let c = text.first else { return otherKey() }
         let starting = !isComposing
         if c.isASCII && (c.isLetter || c == "'" || c.isNumber) {  // a digit starts a Phrase too: 100 -> ១០០, មួយរយ
-            typed.append(c)
+            insert(c)
         } else if c == " " && isComposing {
-            if !typed.hasSuffix(" ") { typed.append(" ") }  // space separates words, never commits
+            // space separates words, never commits; never at the Phrase's start or next to another space
+            let chars = Array(typed)
+            if caret > 0 && chars[caret - 1] != " " && (caret == chars.count || chars[caret] != " ") { insert(c) }
         } else if isComposing && c.isASCII && (c.isPunctuation || c.isSymbol || c.isNumber) {
-            typed.append(c)  // stays as typed in the suggestion: "knhom," -> ខ្ញុំ, and "mean 3 nak" -> មាន 3 នាក់
+            insert(c)  // stays as typed in the suggestion: "knhom," -> ខ្ញុំ, and "mean 3 nak" -> មាន 3 នាក់
         } else {
             return otherKey()
         }
@@ -169,6 +189,13 @@ public final class Composer {
         return false
     }
 
+    /// `c` into the Phrase at the caret, the caret after it.
+    private func insert(_ c: Character) {
+        caret = min(caret, typed.count)
+        typed.insert(c, at: typed.index(typed.startIndex, offsetBy: caret))
+        caret += 1
+    }
+
     public func backspace() -> Bool {
         if layout == .khmer { return khmerBackspace() }
         guard !passingThrough(), isComposing else { return false }
@@ -177,8 +204,30 @@ public final class Composer {
             _ = write(typed + tail, final: false)  // the Phrase is unchanged: no new suggestions
             return true
         }
-        typed.removeLast()
+        guard caret > 0 else { return true }  // the caret is at the Phrase's start: nothing of it to delete
+        typed.remove(at: typed.index(typed.startIndex, offsetBy: caret - 1))
+        caret -= 1
         update()
+        return true
+    }
+
+    /// Whether the open Phrase can hold a caret inside it: marked text, and no emoji riding after it.
+    public var canMoveCaret: Bool { isComposing && usesMarkedText && tail.isEmpty && !passthrough }
+
+    /// The caret moved to `position` characters into the Phrase. The Phrase stays; keys and backspace work there.
+    /// False when the Phrase can't hold a caret there (no marked text; with emoji after it, only its end).
+    public func caretMoved(_ position: Int) -> Bool {
+        guard isComposing, usesMarkedText, !passthrough else { return false }
+        if !tail.isEmpty { return position == (typed + tail).count }
+        guard (0...typed.count).contains(position) else { return false }
+        caret = position
+        return true
+    }
+
+    /// Space-bar drag mid-Phrase: move the caret `n` characters, kept inside the Phrase.
+    public func moveCaret(by n: Int) -> Bool {
+        guard caretMoved(min(max(caret + n, 0), typed.count)) else { return false }
+        proxy.setMarkedText(typed, caret: caret)
         return true
     }
 
@@ -258,7 +307,9 @@ public final class Composer {
     private func stillAfterPhrase() -> Bool {
         guard let before = proxy.documentContextBeforeInput else { return true }
         if !usesMarkedText { return before.hasSuffix(shown) }
-        return before.hasSuffix(typed + tail) || before == anchor  // iOS may or may not count marked text
+        if before.hasSuffix(typed + tail) || before == anchor { return true }  // iOS may or may not count marked text
+        // the caret inside the Phrase, in a host that counts the marked text before it
+        return caret < typed.count && before == (anchor ?? "") + typed.prefix(caret)
     }
 
     /// Focus left the field or the keyboard was dismissed: keep the phrase as typed.
@@ -299,19 +350,20 @@ public final class Composer {
     }
 
     /// A Pick must come from the current Phrase: if its result hasn't landed, compute it now.
-    private func commit(_ index: Int, learn: Bool = true) {
+    /// `then`: typed text that goes in right after the commit, in the same write.
+    private func commit(_ index: Int, learn: Bool = true, then: String = "") {
         let input = typed
         if suggestionsFor != input {
             scheduler.sync { suggestions = engine.suggest(input, 9) }
             suggestionsFor = input
         }
         guard suggestions.indices.contains(index) else {
-            _ = write(input + tail, final: true)
+            _ = write(input + tail + then, final: true)
             return
         }
         let choice = suggestions[index]
         let gap = !tail.isEmpty && input.hasSuffix(" ") && !choice.hasSuffix(" ") ? " " : ""  // "knhom 😀" -> "ខ្ញុំ 😀"
-        if write(choice + gap + tail, final: true), learn {
+        if write(choice + gap + tail + then, final: true), learn {
             let engine = engine
             scheduler.async { engine.pick(input, index) }
         }
@@ -329,7 +381,7 @@ public final class Composer {
     /// False if the fallback found the caret moved and kept the Latin instead.
     private func write(_ text: String, final: Bool) -> Bool {
         if usesMarkedText {
-            proxy.setMarkedText(text)
+            if !final && text == typed && caret < typed.count { proxy.setMarkedText(text, caret: caret) } else { proxy.setMarkedText(text) }
         } else {
             let same = zip(shown, text).prefix { $0 == $1 }.count
             let deletes = shown.count - same  // shown is ASCII: one deleteBackward per character
@@ -351,6 +403,7 @@ public final class Composer {
 
     private func reset() {
         typed = ""
+        caret = 0
         tail = ""
         shown = ""
         anchor = nil
