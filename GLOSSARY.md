@@ -10,7 +10,7 @@
 
 **Learning**: The engine remembering the user's Picks so they rank higher next time. Stored per device.
 
-**Marked text**: The Phrase shown underlined in the text field while composing, before a Pick.
+**Marked text**: The Phrase shown underlined in the text field while composing, before a Pick. The iOS Keyboard types the Phrase as plain text instead, so taps and selections inside it can be followed (ADR 0009); it falls back to Marked text where the host reports no context.
 
 **Khmer mode / English mode**: On the Sing layout, whether the Keyboard turns Sing into Khmer (ខ) or types Latin as is (EN). Password, email and number fields are always English mode on the Sing layout and cannot switch to the Khmer layout. URL and search fields have no special rule: they behave like any text field.
 

@@ -7,7 +7,10 @@ final class ProxyAdapter: TextProxy {
     private let proxy: () -> UITextDocumentProxy
     init(_ proxy: @escaping () -> UITextDocumentProxy) { self.proxy = proxy }
     var documentContextBeforeInput: String? { proxy().documentContextBeforeInput }
+    var documentContextAfterInput: String? { proxy().documentContextAfterInput }
+    var selectedText: String? { proxy().selectedText }
     var hasText: Bool { proxy().hasText }
+    func adjustTextPosition(byCharacterOffset offset: Int) { proxy().adjustTextPosition(byCharacterOffset: offset) }
     func setMarkedText(_ text: String) {
         proxy().setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
     }
@@ -187,7 +190,9 @@ final class KeyboardViewController: UIInputViewController {
         Self.sharedEngine = engine
         // load failure: an empty Suggester, the keyboard still types Latin
         let suggester: Suggester = engine.loaded ? engine : NoSuggestions()
-        let c = Composer(engine: suggester, proxy: ProxyAdapter { [unowned self] in textDocumentProxy }, scheduler: Self.engineQueue,
+        // the Phrase is plain text: iOS hides a tap or a selection inside Marked text from a keyboard (#203, ADR 0009)
+        let c = Composer(engine: suggester, proxy: ProxyAdapter { [unowned self] in textDocumentProxy }, usesMarkedText: false,
+                         scheduler: Self.engineQueue,
                          layout: UserDefaults.standard.string(forKey: "layout").flatMap(Composer.Layout.init) ?? .sing)
         c.onSuggestions = { [unowned self] in model.suggestions = composer.suggestions }  // results arrive after the key
         return c
@@ -274,9 +279,15 @@ final class KeyboardViewController: UIInputViewController {
         layer.canTrackpad = { [unowned self] in composer.typed.isEmpty || composer.canMoveCaret }
         layer.cursorModeStarted = { [unowned self] in
             keyFeedback()
+            composer.dragging = true  // what the host reports during the drag echoes it
             withAnimation(.easeInOut(duration: 0.15)) { model.trackpad = true }
         }
-        layer.cursorModeEnded = { [unowned self] in withAnimation(.easeInOut(duration: 0.15)) { model.trackpad = false } }
+        layer.cursorModeEnded = { [unowned self] in
+            composer.dragging = false
+            _ = composer.textChanged()  // where the drag left the caret, as the host has it now
+            refresh()
+            withAnimation(.easeInOut(duration: 0.15)) { model.trackpad = false }
+        }
         layer.moveCursor = { [unowned self] in
             // inside an open Phrase the caret moves in it and stops at its ends; lines mean nothing there
             if composer.isComposing { if $0 != 0 { _ = composer.moveCaret(by: $0) }; return }
