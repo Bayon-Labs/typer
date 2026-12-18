@@ -96,7 +96,9 @@ class ComposerFixtureTest(private val name: String, private val case: JSONObject
         @Parameterized.Parameters(name = "{0}")
         fun cases(): List<Array<Any>> {
             val cases = JSONObject(File(fixtures, "composer.json").readText()).getJSONArray("cases")
-            return (0 until cases.length()).map { arrayOf(cases.getJSONObject(it).getString("name"), cases.getJSONObject(it)) }
+            return (0 until cases.length()).map { cases.getJSONObject(it) }
+                .filter { c -> c.optJSONArray("platforms")?.let { p -> (0 until p.length()).any { p.getString(it) == "android" } } ?: true }
+                .map { arrayOf(it.getString("name"), it) }
         }
     }
 

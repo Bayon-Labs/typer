@@ -11,6 +11,9 @@ final class ProxyAdapter: TextProxy {
     func setMarkedText(_ text: String) {
         proxy().setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
     }
+    func setMarkedText(_ text: String, caret: Int) {
+        proxy().setMarkedText(text, selectedRange: NSRange(location: (String(text.prefix(caret)) as NSString).length, length: 0))
+    }
     func unmarkText() { proxy().unmarkText() }
     func insertText(_ text: String) { proxy().insertText(text) }
     func deleteBackward() { proxy().deleteBackward() }
@@ -268,13 +271,15 @@ final class KeyboardViewController: UIInputViewController {
         layer.press = { [unowned self] in keyFeedback() }
         layer.fire = { [unowned self] in fire($0) }
         layer.pressedChanged = { [unowned self] in if model.pressed != $0 { model.pressed = $0 } }
-        layer.canTrackpad = { [unowned self] in composer.typed.isEmpty }
+        layer.canTrackpad = { [unowned self] in composer.typed.isEmpty || composer.canMoveCaret }
         layer.cursorModeStarted = { [unowned self] in
             keyFeedback()
             withAnimation(.easeInOut(duration: 0.15)) { model.trackpad = true }
         }
         layer.cursorModeEnded = { [unowned self] in withAnimation(.easeInOut(duration: 0.15)) { model.trackpad = false } }
         layer.moveCursor = { [unowned self] in
+            // inside an open Phrase the caret moves in it and stops at its ends; lines mean nothing there
+            if composer.isComposing { if $0 != 0 { _ = composer.moveCaret(by: $0) }; return }
             let t = textDocumentProxy
             // lines first, then clusters; the proxy's context lags a move, so a fast mixed sweep is approximate
             let v = $1 == 0 ? 0 : lineOffset(before: t.documentContextBeforeInput, after: t.documentContextAfterInput, lines: $1,

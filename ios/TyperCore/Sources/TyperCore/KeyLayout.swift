@@ -222,7 +222,8 @@ public struct KeyTouches<ID: Hashable> {
     }
 }
 
-/// The space-bar trackpad (hold space while not composing): the finger moves the caret freely, like Apple's keyboard.
+/// The space-bar trackpad (hold space): the finger moves the caret freely, like Apple's keyboard; while a Phrase is
+/// open, only inside the Phrase (Composer.moveCaret).
 /// `move(to:)` turns finger travel into whole clusters (horizontal) and lines (vertical), carrying the remainder.
 /// Faster horizontal travel moves more clusters per pt, up to 2x.
 public struct Trackpad {

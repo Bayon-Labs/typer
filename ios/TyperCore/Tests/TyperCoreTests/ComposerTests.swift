@@ -3,31 +3,42 @@ import XCTest
 
 @testable import TyperCore
 
-/// A text field: `before` + `after` with the caret between; the last `marked` characters of `before` are marked.
+/// A text field: `before` + `after` with the caret between; the last `marked` characters of `before` and the first
+/// `markedAfter` of `after` are marked (the caret sits inside the marked text when `markedAfter` > 0).
 final class FakeProxy: TextProxy {
     var before = ""
     var after = ""
     var marked = 0
+    var markedAfter = 0
     var contextHasMarked = true  // whether the host counts marked text as before the caret
     var scalarDelete = false  // hosts whose deleteBackward removes one scalar, not a cluster
     var contextNil = false  // hosts that never report context
     var doc: String { before + after }
     var hasText: Bool { !doc.isEmpty }
-    var markedText: String { String(before.suffix(marked)) }
+    var markedText: String { String(before.suffix(marked)) + String(after.prefix(markedAfter)) }
 
     var documentContextBeforeInput: String? {
         contextNil ? nil : contextHasMarked ? before : String(before.dropLast(marked))
     }
-    func setMarkedText(_ text: String) {
+    /// Takes the marked text out of the field.
+    private func dropMarked() {
         before.removeLast(marked)
-        before += text
-        marked = text.count
-    }
-    func unmarkText() { marked = 0 }
-    func insertText(_ text: String) {
-        before.removeLast(marked)  // like UIKit: inserting replaces the marked text
-        before += text
+        after.removeFirst(markedAfter)
         marked = 0
+        markedAfter = 0
+    }
+    func setMarkedText(_ text: String) { setMarkedText(text, caret: text.count) }
+    func setMarkedText(_ text: String, caret: Int) {
+        dropMarked()
+        before += text.prefix(caret)
+        after = String(text.dropFirst(caret)) + after
+        marked = caret
+        markedAfter = text.count - caret
+    }
+    func unmarkText() { marked = 0; markedAfter = 0 }
+    func insertText(_ text: String) {
+        dropMarked()  // like UIKit: inserting replaces the marked text
+        before += text
     }
     func deleteBackward() {
         guard !before.isEmpty else { return }
@@ -39,12 +50,22 @@ final class FakeProxy: TextProxy {
         marked = max(0, marked - 1)
     }
     /// The host empties the field itself, marked text and all (a Send button).
-    func clear() { before = ""; after = ""; marked = 0 }
+    func clear() { before = ""; after = ""; marked = 0; markedAfter = 0 }
     /// The user taps `n` characters to the left; the host keeps the marked text as plain text.
     func moveCaretLeft(_ n: Int) {
         marked = 0
+        markedAfter = 0
         after = String(before.suffix(n)) + after
         before.removeLast(n)
+    }
+    /// The user taps `position` characters into the marked text; it stays marked, the caret moves inside it.
+    func caretInMarked(_ position: Int) {
+        let text = markedText
+        dropMarked()
+        before += text.prefix(position)
+        after = String(text.dropFirst(position)) + after
+        marked = position
+        markedAfter = text.count - position
     }
 }
 
@@ -429,6 +450,10 @@ private final class FixtureRun {
             consumed = composer.candidateTapped(index)
         case "traits": consumed = composer.fieldTraitsChanged(secure: bool("secure"), type: field(str("field")))
         case "moveCaretLeft": proxy.moveCaretLeft(int("n"))
+        case "caretMoved":
+            proxy.caretInMarked(int("position"))
+            consumed = composer.caretMoved(int("position"))
+        case "moveCaret": consumed = composer.moveCaret(by: int("by"))
         case "setBefore": proxy.before = str("text"); proxy.marked = 0
         case "proxy":
             if s["contextHasMarked"] != nil { proxy.contextHasMarked = bool("contextHasMarked") }
@@ -494,6 +519,8 @@ private final class FixtureRun {
             case "markedText": XCTAssertEqual(proxy.markedText, text(v), "\(w): markedText")
             case "marked": XCTAssertEqual(proxy.marked, int(v), "\(w): marked")
             case "typed": XCTAssertEqual(composer.typed, text(v), "\(w): typed")
+            case "caret": XCTAssertEqual(composer.caret, int(v), "\(w): caret")
+            case "before": XCTAssertEqual(proxy.before, text(v), "\(w): before")
             case "mode": XCTAssertEqual(composer.mode, text(v), "\(w): mode")
             case "canToggle": XCTAssertEqual(composer.canToggle, (v as! NSNumber).boolValue, "\(w): canToggle")
             case "isComposing": XCTAssertEqual(composer.isComposing, (v as! NSNumber).boolValue, "\(w): isComposing")
